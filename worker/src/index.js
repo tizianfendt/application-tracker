@@ -3,9 +3,10 @@
 // Callers need the shared passcode (PASSCODE secret); only ALLOWED_ORIGIN may call from a browser.
 import Anthropic from "@anthropic-ai/sdk";
 
-// "quick" (reading a pasted ad) runs on Haiku to save cost; letters and web search stay on Opus.
-const MODEL = { quick: "claude-haiku-5-5", default: "claude-opus-5-5", complex: "claude-opus-5-5" };
-const EFFORT = { quick: "low", default: "medium", complex: "high" };
+// "quick" (reading a pasted ad) and "edit" (shortening a letter) run on Haiku to save cost;
+// writing letters and web search stay on Opus.
+const MODEL = { quick: "claude-haiku-5-5", edit: "claude-haiku-5-5", default: "claude-opus-5-5", complex: "claude-opus-5-5" };
+const EFFORT = { quick: "low", edit: "medium", default: "medium", complex: "high" };
 const MAX_PROMPT_CHARS = 80000;
 
 function cors(env, origin) {

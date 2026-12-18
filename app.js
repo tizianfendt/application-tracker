@@ -352,7 +352,7 @@ LETTER:
 ${$('lText').value}
 """
 
-Return JSON only: {"salutation": string, "paragraphs": [string]}`, { modelTier: 'default' });
+Return JSON only: {"salutation": string, "paragraphs": [string]}`, { modelTier: 'edit' });
     if (!r || !Array.isArray(r.paragraphs)) throw { message: 'Could not shorten — trim a sentence by hand.' };
     pushHistory(j);
     j.letter.text = joinLetter(String(r.salutation || ''), r.paragraphs.map(String));
