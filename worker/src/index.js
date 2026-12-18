@@ -3,7 +3,8 @@
 // Callers need the shared passcode (PASSCODE secret); only ALLOWED_ORIGIN may call from a browser.
 import Anthropic from "@anthropic-ai/sdk";
 
-const MODEL = "claude-opus-5-5";
+// "quick" (reading a pasted ad) runs on Haiku to save cost; letters and web search stay on Opus.
+const MODEL = { quick: "claude-haiku-5-5", default: "claude-opus-5-5", complex: "claude-opus-5-5" };
 const EFFORT = { quick: "low", default: "medium", complex: "high" };
 const MAX_PROMPT_CHARS = 80000;
 
@@ -46,16 +47,17 @@ export default {
     const prompt = String(input?.prompt || "");
     if (!prompt || prompt.length > MAX_PROMPT_CHARS) return reply({ error: { code: "bad_request", message: "The request is empty or too long." } }, 400, headers);
     const webSearch = input.webSearch === true;
-    const effort = EFFORT[input.tier] || "medium";
+    const tier = MODEL[input.tier] ? input.tier : "default";
+    const model = MODEL[tier];
 
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
     const messages = [{ role: "user", content: prompt }];
     const params = {
-      model: MODEL,
+      model,
       max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort },
+      // Server-side refusal fallback exists for Opus, not for Haiku.
+      ...(model.startsWith("claude-opus") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
+      output_config: { effort: EFFORT[tier] },
       ...(webSearch ? { tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 5 }] } : {}),
     };
 
