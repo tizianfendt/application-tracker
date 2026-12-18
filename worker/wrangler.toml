@@ -1,0 +1,12 @@
+name = "application-tracker-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# The only site allowed to call this proxy from a browser.
+ALLOWED_ORIGIN = "https://tizianfendt.github.io"
+
+# Secrets (set with `npx wrangler secret put NAME`, never written here):
+#   ANTHROPIC_API_KEY  your Anthropic API key
+#   PASSCODE           the passcode you give to people who may use the tool

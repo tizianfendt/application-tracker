@@ -1,0 +1,488 @@
+{
+const $ = id => document.getElementById(id);
+const STATUSES = [
+  ['interested', 'Interested'], ['preparing', 'Preparing'], ['applied', 'Applied'],
+  ['interview', 'Interview'], ['offer', 'Offer'], ['closed', 'Closed']
+];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const parseDay = s => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const daysFrom = s => { const d = parseDay(s); if (!d) return null; const t = parseDay(today()); return Math.round((d - t) / 864e5); };
+const uid = () => 'job-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const words = t => (String(t).match(/\S+/g) || []).length;
+
+// ---------- state ----------
+const state = { jobs: {}, profile: null, openId: null, loaded: false };
+const profile = () => ({ ...window.DEFAULT_PROFILE, ...(state.profile || {}) });
+
+// ---------- storage (this browser only) ----------
+const LS = 'app-tracker-v1', PASS = 'app-tracker-passcode';
+function lsRead() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch { return {}; } }
+function lsWrite() {
+  try { localStorage.setItem(LS, JSON.stringify({ jobs: state.jobs, profile: state.profile })); banner(''); }
+  catch { banner('Could not save in this browser (storage full or blocked) — download a backup under “Your details”.'); }
+}
+let saveTimer = null;
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(lsWrite, 300); }
+addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); lsWrite(); } });
+function banner(msg) { const b = $('banner'); b.textContent = msg; b.hidden = !msg; }
+
+function initStorage() {
+  const s = lsRead(); state.jobs = s.jobs || {}; state.profile = s.profile || null; state.loaded = true;
+  const p = profile();
+  if (!p.name || !(p.cv_en || p.cv_de)) banner('Welcome — start under “Your details”: add your name, CV facts, a base letter and the passcode you were given.');
+}
+
+// ---------- board ----------
+function renderStats() {
+  const all = Object.values(state.jobs);
+  const n = k => all.filter(j => j.status === k).length;
+  const active = all.filter(j => j.status !== 'closed').length;
+  $('stats').innerHTML = [[active, 'active'], [n('applied'), 'applied'], [n('interview'), 'interviewing'], [n('offer'), n('offer') === 1 ? 'offer' : 'offers']]
+    .map(([v, l]) => `<span><b>${v}</b>${l}</span>`).join('');
+}
+function cardHtml(j) {
+  const chips = [];
+  if (j.letter?.lang) chips.push(`<span class="chip">${j.letter.lang === 'de' ? 'DE' : 'EN'}</span>`);
+  if (j.letter?.exported) chips.push('<span class="chip done">PDF ready</span>');
+  if (['interested', 'preparing'].includes(j.status) && j.deadline) {
+    const d = daysFrom(j.deadline);
+    chips.push(`<span class="chip${d !== null && d <= 3 ? ' hot' : ''}">${d < 0 ? 'Deadline passed' : d === 0 ? 'Due today' : 'Due in ' + d + ' d'}</span>`);
+  }
+  if (j.status === 'applied' && j.applied) {
+    const d = -daysFrom(j.applied);
+    chips.push(`<span class="chip${d >= 14 ? ' hot' : ''}">${d === 0 ? 'Sent today' : d + ' d ago'}${d >= 14 ? ' · follow up' : ''}</span>`);
+  }
+  return `<button class="card" draggable="true" data-id="${esc(j.id)}"><div class="co">${esc(j.company || 'Untitled')}</div><div class="ro">${esc(j.role || '')}</div>${chips.length ? `<div class="meta">${chips.join('')}</div>` : ''}</button>`;
+}
+function renderBoard() {
+  renderStats();
+  const all = Object.values(state.jobs).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  $('board').innerHTML = !state.loaded ? '<p class="note" style="padding:20px">Loading your applications…</p>' : STATUSES.map(([k, label]) => {
+    const list = all.filter(j => j.status === k);
+    return `<section class="col" data-status="${k}"><h2>${label}<span>${list.length}</span></h2>${list.map(cardHtml).join('') || (k === 'interested' ? '' : '<div class="empty">Drag a card here</div>')}${k === 'interested' ? '<button class="add" data-add="1">+ Add a job</button>' : ''}</section>`;
+  }).join('');
+}
+$('board').addEventListener('click', e => {
+  const c = e.target.closest('.card'); if (c) return openJob(c.dataset.id);
+  if (e.target.closest('[data-add]')) newJob();
+});
+$('board').addEventListener('dragstart', e => { const c = e.target.closest('.card'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
+$('board').addEventListener('dragover', e => { const c = e.target.closest('.col'); if (c) { e.preventDefault(); c.classList.add('over'); } });
+$('board').addEventListener('dragleave', e => { const c = e.target.closest('.col'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
+$('board').addEventListener('drop', e => {
+  const c = e.target.closest('.col'); if (!c) return; e.preventDefault();
+  const j = state.jobs[e.dataTransfer.getData('text/plain')]; if (!j) return;
+  setStatus(j, c.dataset.status); renderBoard();
+});
+function setStatus(j, s) {
+  j.status = s;
+  if (s === 'applied' && !j.applied) j.applied = today();
+  touch(j);
+}
+function touch(j) { j.updated = Date.now(); save(); }
+
+function newJob() {
+  const j = { kind: 'job', id: uid(), status: 'interested', company: '', role: '', created: Date.now(), updated: Date.now(), letter: { lang: 'en', date: today(), text: '' } };
+  state.jobs[j.id] = j; touch(j); openJob(j.id);
+  setTimeout(() => $('fUrl').focus(), 50);
+}
+$('btnNew').onclick = newJob;
+
+// ---------- routing ----------
+function show(view) {
+  $('board').hidden = view !== 'board'; $('detail').hidden = view !== 'detail'; $('profile').hidden = view !== 'profile';
+  window.scrollTo(0, 0);
+}
+function openJob(id) { location.hash = id; }
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'profile') { state.openId = null; fillProfile(); show('profile'); return; }
+  if (h && state.jobs[h]) { state.openId = h; fillDetail(state.jobs[h]); show('detail'); return; }
+  if (h && !state.loaded) return; // wait for data
+  state.openId = null; show('board'); renderBoard();
+}
+addEventListener('hashchange', route);
+$('btnBack').onclick = $('btnBack2').onclick = () => { location.hash = ''; };
+$('btnProfile').onclick = () => { location.hash = 'profile'; };
+
+// ---------- detail ----------
+$('dStatus').innerHTML = STATUSES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+const J = () => state.jobs[state.openId];
+const FIELDS = { fCompany: 'company', fRole: 'role', fLocation: 'location', fContact: 'contact', fDeadline: 'deadline', fApplied: 'applied', fUrl: 'url', jd: 'jd', fNotes: 'notes' };
+function fillDetail(j) {
+  for (const [el, k] of Object.entries(FIELDS)) $(el).value = j[k] || '';
+  $('dStatus').value = j.status;
+  j.letter = j.letter || { lang: 'en', date: today(), text: '' };
+  $('lLang').value = j.letter.lang || 'en';
+  $('lDate').value = j.letter.date || today();
+  $('lText').value = j.letter.text || '';
+  $('eSubject').value = j.email?.subject || '';
+  $('eBody').value = j.email?.body || '';
+  $('btnUndo').disabled = !(j.history || []).length;
+  ['anState', 'wrState', 'pdfState', 'cpState'].forEach(i => $(i).textContent = '');
+  renderTitle(); renderAnalysis(); renderChanges(); updateUrl(); drawPreview();
+}
+function renderTitle() {
+  const j = J(); const t = $('dTitle');
+  t.textContent = j.company || 'New application';
+  const s = document.createElement('small'); s.textContent = [j.role, j.location].filter(Boolean).join(' · ') || 'Paste the link and the ad text to start'; t.append(s);
+}
+function updateUrl() { const u = $('fUrl').value.trim(); const a = $('openUrl'); a.hidden = !/^https:\/\//i.test(u); if (!a.hidden) a.href = u; }
+for (const [el, k] of Object.entries(FIELDS)) $(el).addEventListener('input', () => {
+  const j = J(); if (!j) return; j[k] = $(el).value; touch(j);
+  if (el === 'fCompany' || el === 'fRole' || el === 'fLocation') renderTitle();
+  if (el === 'fUrl') updateUrl();
+});
+$('dStatus').onchange = () => { const j = J(); setStatus(j, $('dStatus').value); $('fApplied').value = j.applied || ''; };
+$('btnDelete').onclick = () => {
+  const b = $('btnDelete');
+  if (b.dataset.armed) { const id = state.openId; delete state.jobs[id]; lsWrite(); location.hash = ''; b.textContent = 'Delete'; delete b.dataset.armed; return; }
+  b.dataset.armed = 1; b.textContent = 'Tap again to delete'; setTimeout(() => { b.textContent = 'Delete'; delete b.dataset.armed; }, 3000);
+};
+
+// ---------- Claude ----------
+// Claude runs through the owner's proxy (see /worker); the API key never reaches this page.
+function parseJson(text) {
+  const t = String(text || '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
+  try { return JSON.parse(t); } catch {}
+  const i = t.indexOf('{'), k = t.lastIndexOf('}');
+  if (i >= 0 && k > i) { try { return JSON.parse(t.slice(i, k + 1)); } catch {} }
+  throw { message: 'Claude returned no usable answer — try again.' };
+}
+async function ask(prompt, { modelTier = 'default', webSearch = false } = {}) {
+  const url = window.TRACKER_CONFIG?.proxyUrl;
+  if (!url) throw { message: 'Claude is not set up for this site yet (no proxy address in config.js).' };
+  let pass = ''; try { pass = localStorage.getItem(PASS) || ''; } catch {}
+  if (!pass) throw { code: 'passcode', message: 'Enter your passcode under “Your details” first.' };
+  let r;
+  try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Passcode': pass }, body: JSON.stringify({ prompt, tier: modelTier, webSearch }) }); }
+  catch { throw { message: 'Could not reach Claude — check your internet connection.' }; }
+  let body = null; try { body = await r.json(); } catch {}
+  if (!r.ok) throw { code: body?.error?.code, message: body?.error?.message || 'Claude error ' + r.status + ' — try again.' };
+  return parseJson(body?.text);
+}
+const claudeApi = { json: ask, limits: async () => ({ webSearch: true }) };
+async function getSample() { return claudeApi; }
+function busy(btn, on, label) { btn.disabled = on; if (on) { btn.dataset.l = btn.textContent; btn.textContent = label; } else if (btn.dataset.l) btn.textContent = btn.dataset.l; }
+function errText(e) { return e?.message || 'Something went wrong.'; }
+
+function renderAnalysis() {
+  const a = J().analysis; const o = $('anOut');
+  if (!a) { o.innerHTML = ''; return; }
+  const src = (a.sources || []).filter(s => /^https:\/\//i.test(s.url || ''));
+  o.innerHTML = `<div class="summary">${a.summary ? `<div>${esc(a.summary)}</div>` : ''}${(a.requirements || []).length ? `<ul class="reqs">${a.requirements.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${src.length ? `<div class="note" style="margin-top:8px">Found via web search — check it matches the posting: ${src.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>`).join(' · ')}</div>` : ''}</div>`;
+}
+const ANALYSE_FORMAT = `Return JSON only, with these keys:
+{"company": string, "role": string (job title as written), "location": string, "language": "en" or "de" (the language the posting itself is written in), "contact_person": string (full name with Ms./Mr. or Frau/Herr if the ad names a person to address the application to, else ""), "deadline": "YYYY-MM-DD" or "", "summary": string (two sentences in English: what the role is and what the company does), "requirements": [up to 8 short strings in English: the most important requirements and keywords], "company_angle": string (one sentence in English on what makes this company/role distinctive, only from the ad)}`;
+
+$('btnAnalyse').onclick = async () => {
+  const j = J(); const text = $('jd').value.trim(); const btn = $('btnAnalyse');
+  if (text.length < 80) { $('anState').textContent = 'Paste the ad text first (or use “Find it online”).'; return; }
+  busy(btn, true, 'Reading…'); $('anState').textContent = '';
+  try {
+    const s = await getSample();
+    const r = await s.json(`You extract structured facts from a job posting. Use only what the posting says.\n${ANALYSE_FORMAT}\n\nJob posting${j.url ? ' (from ' + j.url + ')' : ''}:\n"""\n${text.slice(0, 20000)}\n"""`, { modelTier: 'quick' });
+    applyAnalysis(j, r);
+    $('anState').textContent = 'Done — check the fields above.';
+  } catch (e) { $('anState').textContent = errText(e); }
+  busy(btn, false);
+};
+$('btnSearch').onclick = async () => {
+  const j = J(); const btn = $('btnSearch');
+  const q = [$('fUrl').value.trim(), $('fCompany').value.trim(), $('fRole').value.trim()].filter(Boolean).join(' — ');
+  if (!q) { $('anState').textContent = 'Enter the link, or the company and role, first.'; return; }
+  busy(btn, true, 'Searching…'); $('anState').textContent = 'This can take a minute.';
+  try {
+    const s = await getSample();
+    const lim = await s.limits?.().catch(() => ({})) || {};
+    if (!lim.webSearch) throw { message: 'Web search is not available here — please paste the ad text instead.' };
+    const r = await s.json(`Find this job posting on the web: ${q}\nSearch for it (the company's career page, LinkedIn, StepStone, Indeed and similar). You cannot open the link directly, so search for the company and role. If you cannot find this exact posting, set "found": false and leave the other fields empty — never guess.\n${ANALYSE_FORMAT.replace('{', '{"found": boolean, "description": string (the posting text as completely as you found it, in its original language; tasks, requirements, what they offer, about the company), "sources": [{"url": string, "title": string}],')}`, { webSearch: true, modelTier: 'default' });
+    if (!r || r.found === false) { $('anState').textContent = 'Could not find that posting online — please paste the ad text.'; }
+    else {
+      if (r.description && !$('jd').value.trim()) { $('jd').value = r.description; j.jd = r.description; }
+      applyAnalysis(j, r);
+      $('anState').textContent = 'Found — compare it with the original posting before you write.';
+    }
+  } catch (e) { $('anState').textContent = errText(e); }
+  busy(btn, false);
+};
+function applyAnalysis(j, r) {
+  if (!r || typeof r !== 'object') throw { message: 'Claude returned no usable answer — try again.' };
+  const set = (k, v, el) => { if (v && !j[k]) { j[k] = String(v); $(el).value = j[k]; } };
+  set('company', r.company, 'fCompany'); set('role', r.role, 'fRole'); set('location', r.location, 'fLocation');
+  set('contact', r.contact_person, 'fContact');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(r.deadline || '')) set('deadline', r.deadline, 'fDeadline');
+  if (r.language === 'de' || r.language === 'en') { j.letter.lang = r.language; $('lLang').value = r.language; }
+  j.analysis = { summary: r.summary || '', requirements: (r.requirements || []).slice(0, 8).map(String), angle: r.company_angle || '', sources: Array.isArray(r.sources) ? r.sources.slice(0, 5) : [] };
+  if (j.status === 'interested') { j.status = 'preparing'; $('dStatus').value = 'preparing'; }
+  touch(j); renderTitle(); renderAnalysis(); drawPreview();
+}
+
+// ---------- letter ----------
+function splitLetter(text) {
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => b.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+  return { salutation: blocks[0] || '', paragraphs: blocks.slice(1) };
+}
+const joinLetter = (sal, paras) => [sal, ...paras].join('\n\n');
+function letterObj() { const j = J(); const { salutation, paragraphs } = splitLetter($('lText').value); return { lang: $('lLang').value, date: $('lDate').value || today(), salutation, paragraphs }; }
+
+function renderChanges() {
+  const c = J().changes; const o = $('changes');
+  if (!c || !(c.changes?.length || c.warnings?.length)) { o.innerHTML = ''; return; }
+  o.innerHTML = `<ul>${(c.changes || []).map(x => `<li>${esc(x)}</li>`).join('')}${(c.warnings || []).map(x => `<li class="warn">${esc(x)}</li>`).join('')}</ul>`;
+}
+function pushHistory(j) {
+  if (!j.letter.text) return;
+  j.history = [{ text: j.letter.text, at: Date.now() }, ...(j.history || [])].slice(0, 5);
+  $('btnUndo').disabled = false;
+}
+$('btnUndo').onclick = () => {
+  const j = J(); const h = (j.history || []).shift(); if (!h) return;
+  j.letter.text = h.text; $('lText').value = h.text; $('btnUndo').disabled = !j.history.length;
+  touch(j); drawPreview();
+};
+$('lText').addEventListener('input', () => { const j = J(); j.letter.text = $('lText').value; j.letter.exported = false; touch(j); schedulePreview(); });
+$('lLang').onchange = () => { const j = J(); j.letter.lang = $('lLang').value; touch(j); drawPreview(); };
+$('lDate').onchange = () => { const j = J(); j.letter.date = $('lDate').value; touch(j); drawPreview(); };
+for (const [el, k] of [['eSubject', 'subject'], ['eBody', 'body']]) $(el).addEventListener('input', () => { const j = J(); j.email = j.email || {}; j.email[k] = $(el).value; touch(j); });
+
+function contextBlock(j, lang) {
+  const p = profile();
+  return `CANDIDATE: ${p.name}, based in ${p.city}.
+
+CV FACTS (the ONLY facts about the candidate you may use):
+"""
+${cvFacts(lang)}
+"""
+
+${baseLetter(lang) ? `BASE COVER LETTER (the candidate's own voice, structure and approximate length — follow it closely; it was written for a different company, so its company-specific sentences do not apply here):
+"""
+${baseLetter(lang)}
+"""` : 'BASE COVER LETTER: none given — write a clear, warm, professional letter in a standard structure.'}
+
+TARGET JOB
+Company: ${j.company || '(see posting)'}
+Role: ${j.role || '(see posting)'}
+Location: ${j.location || ''}
+Contact person: ${j.contact || 'none named'}
+${j.analysis ? 'Key requirements: ' + (j.analysis.requirements || []).join('; ') + '\nWhat stands out: ' + (j.analysis.angle || '') : ''}
+Posting text:
+"""
+${(j.jd || '').slice(0, 15000) || '(no posting text provided — tailor only to company and role)'}
+"""`;
+}
+const RULES = lang => `RULES
+- Write in ${lang === 'de' ? 'German (formal "Sie", natural native German, German typographic quotes „…“)' : 'English (natural, professional)'}.
+- Moderate tailoring: keep the candidate's voice and the base letter's structure and order (if there is none: opening with current role → most relevant experience → wider experience → education and awards → strengths → why this company → closing). Name the role and company in the opening sentence. Re-weight and reorder the experience so what matches the posting comes first and gets more words; compress what matters less. Rewrite the "why this company" paragraph entirely from what the posting says. Work in the posting's important keywords where they truthfully apply.
+- NEVER invent anything: no experience, tools, skills, numbers, languages or achievements beyond the CV facts and base letter; no claims about the company that the posting does not support; no personal anecdotes (such as having visited their showroom) unless the user's instruction gives them.
+- Greeting: if a contact person is named, address them (${lang === 'de' ? '"Sehr geehrte Frau X," / "Sehr geehrter Herr X,"' : '"Dear Ms. X," / "Dear Mr. X,"'}); otherwise ${lang === 'de' ? '"Sehr geehrte Damen und Herren,"' : '"Dear Sir or Madam,"'}.
+- Do not include the closing formula or the candidate's name — they are added automatically.
+- LENGTH IS STRICT: the letter must fit one A4 page. Body (all paragraphs) at most WORDS words, 6–7 paragraphs.`;
+
+async function runLetter(prompt, btn, label) {
+  const j = J(); busy(btn, true, label); $('wrState').textContent = 'Claude is writing — about 20 seconds.';
+  try {
+    const s = await getSample();
+    const r = await s.json(prompt, { modelTier: 'complex' });
+    if (!r || !Array.isArray(r.paragraphs) || !r.paragraphs.length) throw { message: 'Claude returned no letter — try again.' };
+    pushHistory(j);
+    j.letter.text = joinLetter(String(r.salutation || ''), r.paragraphs.map(String));
+    j.letter.exported = false;
+    if (r.email?.subject || r.email?.body) { j.email = { subject: String(r.email.subject || ''), body: String(r.email.body || '') }; $('eSubject').value = j.email.subject; $('eBody').value = j.email.body; }
+    if (r.changes || r.warnings) j.changes = { changes: (r.changes || []).map(String), warnings: (r.warnings || []).map(String) };
+    $('lText').value = j.letter.text; touch(j); renderChanges();
+    const lay = await drawPreview();
+    if (lay && lay.overflowLines > 0) { $('wrState').textContent = 'Shortening to fit one page…'; await shorten(lay.overflowLines, true); }
+    $('wrState').textContent = 'Done — read it through and edit anything.';
+  } catch (e) { $('wrState').textContent = errText(e); }
+  busy(btn, false);
+}
+const baseLetter = lang => { const p = profile(); return (lang === 'de' ? p.base_de : p.base_en) || ''; };
+const cvFacts = lang => { const p = profile(); return lang === 'de' && p.cv_de ? p.cv_de + (p.cv_en ? '\n\n(English version for reference)\n' + p.cv_en : '') : (p.cv_en || p.cv_de); };
+const budget = lang => Math.min(Math.max(words(baseLetter(lang)) || 400, 250), 450);
+
+$('btnWrite').onclick = () => {
+  const j = J(); const lang = $('lLang').value;
+  if (!(j.jd || '').trim() && !j.company) { $('wrState').textContent = 'Add the company and paste the job ad first.'; return; }
+  if (!profile().name || !cvFacts(lang).trim()) { $('wrState').textContent = 'Add your name and CV facts under “Your details” first.'; return; }
+  j.letter.lang = lang; j.letter.date = $('lDate').value || today(); $('lDate').value = j.letter.date;
+  const prompt = `You tailor ${profile().name || 'the candidate'}'s cover letter to a specific job.
+
+${contextBlock(j, lang)}
+
+${RULES(lang).replace('WORDS', budget(lang) - 10)}
+
+Also write a short email to send with the attached cover letter and CV (same language, 4–6 sentences, mention the role, sign with the candidate's name, no placeholders).
+
+Return JSON only:
+{"salutation": string, "paragraphs": [string], "email": {"subject": string, "body": string}, "changes": [3–5 short bullets in English saying what you tailored and why], "warnings": [short bullets in English naming important requirements from the posting that the CV does not show — empty if none]}`;
+  runLetter(prompt, $('btnWrite'), 'Writing…');
+};
+$('btnAsk').onclick = () => {
+  const j = J(); const req = $('lAsk').value.trim(); const lang = $('lLang').value;
+  if (!req) { $('lAsk').focus(); return; }
+  if (!$('lText').value.trim()) { $('wrState').textContent = 'Write the letter first.'; return; }
+  const prompt = `You revise ${profile().name || 'the candidate'}'s cover letter following their request. Change only what the request needs; keep everything else as it is.
+
+${contextBlock(j, lang)}
+
+CURRENT LETTER:
+"""
+${$('lText').value}
+"""
+
+THEIR REQUEST: ${req}
+
+${RULES(lang).replace('WORDS', budget(lang) - 10)}
+
+Return JSON only: {"salutation": string, "paragraphs": [string], "changes": [1–3 short bullets in English on what you changed]}`;
+  runLetter(prompt, $('btnAsk'), 'Applying…').then(() => { $('lAsk').value = ''; });
+};
+async function shorten(lines, auto) {
+  const j = J(); const btn = $('btnShorten');
+  if (!auto) busy(btn, true, 'Shortening…');
+  try {
+    const s = await getSample();
+    const cut = Math.ceil(lines * 11 + 8);
+    const r = await s.json(`Shorten this cover letter so it fits one page: remove at least ${cut} words in total (about ${lines} line${lines > 1 ? 's' : ''}). Cut the least relevant details for the target role (${j.role || ''} at ${j.company || ''}); keep the greeting, the tailored parts, all facts exactly as they are, the language and the voice. Do not add anything.
+
+LETTER:
+"""
+${$('lText').value}
+"""
+
+Return JSON only: {"salutation": string, "paragraphs": [string]}`, { modelTier: 'default' });
+    if (!r || !Array.isArray(r.paragraphs)) throw { message: 'Could not shorten — trim a sentence by hand.' };
+    pushHistory(j);
+    j.letter.text = joinLetter(String(r.salutation || ''), r.paragraphs.map(String));
+    $('lText').value = j.letter.text; touch(j); await drawPreview();
+  } catch (e) { $('wrState').textContent = errText(e); }
+  if (!auto) busy(btn, false);
+}
+$('btnShorten').onclick = () => { const l = lastLay?.overflowLines; if (l) shorten(l, false); };
+
+// ---------- fonts, preview, PDF ----------
+let assets = null;
+async function loadAssets() {
+  if (assets) return assets;
+  const get = async p => new Uint8Array(await (await fetch(p)).arrayBuffer());
+  const [regular, semibold] = await Promise.all([get('fonts/InstrumentSans-400.ttf'), get('fonts/InstrumentSans-600.ttf')]);
+  const tmp = await PDFLib.PDFDocument.create(); tmp.registerFontkit(fontkit);
+  const f = await tmp.embedFont(regular);
+  const faces = [new FontFace('LetterSans', regular.slice(0).buffer, { weight: '400' }), new FontFace('LetterSans', semibold.slice(0).buffer, { weight: '600' })];
+  await Promise.all(faces.map(x => x.load().then(ff => document.fonts.add(ff))));
+  assets = { regular, semibold, measure: (t, s) => f.widthOfTextAtSize(t, s) };
+  return assets;
+}
+let sigCache = { src: null, img: null, bytes: null };
+async function signatureAsset() {
+  const src = profile().signatureData || '';
+  if (!src) return null;
+  if (sigCache.src !== src) {
+    const img = new Image(); img.src = src; await img.decode().catch(() => {});
+    const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer());
+    sigCache = { src, img, bytes };
+  }
+  return sigCache;
+}
+let lastLay = null, pvTimer = null;
+function schedulePreview() { clearTimeout(pvTimer); pvTimer = setTimeout(drawPreview, 250); }
+async function drawPreview() {
+  if (!J()) return null;
+  let a; try { a = await loadAssets(); } catch { $('fit').textContent = 'Preview could not load.'; return null; }
+  const lay = LetterLayout.layout(letterObj(), profile(), a.measure); lastLay = lay;
+  const cv = $('preview'); const w = cv.clientWidth || 500; const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr * lay.H / lay.W);
+  const g = cv.getContext('2d'); const k = cv.width / lay.W;
+  g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, lay.W, lay.H);
+  g.strokeStyle = '#c7c7c7'; g.lineWidth = .4;
+  for (const [x1, y1, x2, y2] of lay.rules) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+  g.fillStyle = '#000'; g.textBaseline = 'alphabetic';
+  for (const o of lay.ops) { g.font = `${o.bold ? 600 : 400} ${o.size}px LetterSans`; g.fillText(o.text, o.x, o.y); }
+  const sig = profile().signature ? await signatureAsset().catch(() => null) : null;
+  if (sig?.img?.naturalWidth) g.drawImage(sig.img, lay.sig.x, lay.sig.top, lay.sig.w, lay.sig.h);
+  const fit = $('fit');
+  const hasText = letterObj().paragraphs.length;
+  fit.className = 'fit ' + (lay.overflowLines ? 'bad' : hasText ? 'good' : '');
+  fit.textContent = !hasText ? 'Write or paste the letter to see it on the page.' : lay.overflowLines ? `${lay.overflowLines} line${lay.overflowLines > 1 ? 's' : ''} too long for one page` : `Fits on one page${lay.spareLines ? ` · ${lay.spareLines} line${lay.spareLines > 1 ? 's' : ''} spare` : ''}`;
+  $('btnShorten').hidden = !lay.overflowLines;
+  return lay;
+}
+new ResizeObserver(() => { if (!$('detail').hidden) schedulePreview(); }).observe($('preview'));
+
+$('btnPdf').onclick = async () => {
+  const j = J(); const st = $('pdfState');
+  const L = letterObj();
+  if (!L.paragraphs.length) { st.textContent = 'Write the letter first.'; return; }
+  const lay = await drawPreview();
+  if (lay.overflowLines) { st.textContent = 'The letter is too long for one page — shorten it first.'; return; }
+  try {
+    const a = await loadAssets(); const p = profile();
+    const sig = p.signature ? await signatureAsset().catch(() => null) : null;
+    lay.title = `${L.lang === 'de' ? 'Anschreiben' : 'Cover Letter'} – ${j.company || ''}`; lay.author = p.name;
+    const bytes = await LetterLayout.toPdf(lay, PDFLib, fontkit, { regular: a.regular, semibold: a.semibold, signature: sig?.bytes || null });
+    const name = 'Application_' + ((j.company || 'Company').normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_') || 'Company') + '.pdf';
+    downloadBlob(new Blob([bytes], { type: 'application/pdf' }), name);
+    j.letter.exported = true; if (j.status === 'interested') { j.status = 'preparing'; $('dStatus').value = 'preparing'; }
+    touch(j); st.textContent = `Saved ${name}.`;
+  } catch (e) { st.textContent = 'Could not save the PDF: ' + errText(e); }
+};
+$('btnCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(`${$('eSubject').value}\n\n${$('eBody').value}`); $('cpState').textContent = 'Copied.'; }
+  catch { $('cpState').textContent = 'Copy blocked — select the text and copy it by hand.'; }
+};
+$('btnApplied').onclick = () => { const j = J(); setStatus(j, 'applied'); $('dStatus').value = 'applied'; $('fApplied').value = j.applied; $('cpState').textContent = 'Moved to Applied.'; };
+
+function downloadBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// ---------- profile ----------
+const PF = { pName: 'name', pStreet: 'street', pPost: 'postcode', pCity: 'city', pEmail: 'email', pPhone: 'phone', pCvEn: 'cv_en', pCvDe: 'cv_de', pBaseEn: 'base_en', pBaseDe: 'base_de' };
+function fillProfile() {
+  const p = profile(); for (const [el, k] of Object.entries(PF)) $(el).value = p[k] || '';
+  $('pSig').checked = !!p.signature; $('pState').textContent = '';
+  try { $('pPass').value = localStorage.getItem(PASS) || ''; } catch {}
+  showSig();
+}
+function showSig() { const d = profile().signatureData; $('pSigImg').hidden = $('btnSigRemove').hidden = !d; if (d) $('pSigImg').src = d; else $('pSigImg').removeAttribute('src'); }
+function saveProfile() {
+  const p = { signatureData: profile().signatureData || '' }; for (const [el, k] of Object.entries(PF)) p[k] = $(el).value; p.signature = $('pSig').checked;
+  state.profile = p; save(); $('pState').textContent = 'Saved.';
+}
+for (const el of Object.keys(PF)) $(el).addEventListener('input', saveProfile);
+$('pSig').addEventListener('change', saveProfile);
+$('pPass').addEventListener('input', () => { try { localStorage.setItem(PASS, $('pPass').value.trim()); } catch {} });
+$('pSigFile').addEventListener('change', () => {
+  const f = $('pSigFile').files[0]; $('pSigFile').value = '';
+  if (!f) return;
+  if (f.type !== 'image/png' || f.size > 500000) { $('pState').textContent = 'Use a PNG image under 500 KB.'; return; }
+  const r = new FileReader();
+  r.onload = () => { state.profile = { ...profile(), signatureData: r.result, signature: true }; $('pSig').checked = true; save(); showSig(); $('pState').textContent = 'Signature saved.'; };
+  r.readAsDataURL(f);
+});
+$('btnSigRemove').onclick = () => { state.profile = { ...profile(), signatureData: '', signature: false }; $('pSig').checked = false; save(); showSig(); };
+$('btnBackup').onclick = () => {
+  const data = JSON.stringify({ app: 'application-tracker', version: 1, saved: new Date().toISOString(), jobs: state.jobs, profile: state.profile }, null, 2);
+  downloadBlob(new Blob([data], { type: 'application/json' }), `application-tracker-backup-${today()}.json`);
+};
+$('fRestore').addEventListener('change', async () => {
+  const f = $('fRestore').files[0]; $('fRestore').value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d?.app !== 'application-tracker' || typeof d.jobs !== 'object') throw 0;
+    const jobs = {}; for (const [id, j] of Object.entries(d.jobs || {})) if (j && j.kind === 'job') jobs[id] = { ...j, id };
+    state.jobs = jobs; state.profile = d.profile && typeof d.profile === 'object' ? d.profile : null;
+    lsWrite(); fillProfile(); $('pState').textContent = `Restored ${Object.keys(jobs).length} applications.`;
+  } catch { $('pState').textContent = 'That file is not a backup from this tool.'; }
+});
+
+// ---------- export rows ----------
+addEventListener('claude:export', e => e.detail.setRows('#board', Object.values(state.jobs).map(j => ({ Company: j.company || '', Role: j.role || '', Status: (STATUSES.find(s => s[0] === j.status) || [, ''])[1], Location: j.location || '', Link: j.url || '', Deadline: j.deadline || '', Applied: j.applied || '', Notes: j.notes || '' }))));
+
+initStorage();
+route();
+loadAssets().catch(() => {});
+}

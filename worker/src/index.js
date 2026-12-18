@@ -1,0 +1,89 @@
+// Cloudflare Worker: forwards the tracker's Claude requests to the Anthropic API.
+// The API key lives here as a secret (ANTHROPIC_API_KEY), never in the page.
+// Callers need the shared passcode (PASSCODE secret); only ALLOWED_ORIGIN may call from a browser.
+import Anthropic from "@anthropic-ai/sdk";
+
+const MODEL = "claude-opus-5-5";
+const EFFORT = { quick: "low", default: "medium", complex: "high" };
+const MAX_PROMPT_CHARS = 80000;
+
+function cors(env, origin) {
+  const ok = origin && origin === env.ALLOWED_ORIGIN;
+  return {
+    "Access-Control-Allow-Origin": ok ? origin : env.ALLOWED_ORIGIN,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Passcode",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+function reply(body, status, headers) {
+  return new Response(JSON.stringify(body), { status, headers: { ...headers, "Content-Type": "application/json" } });
+}
+
+// Constant-time compare so the passcode cannot be guessed by timing.
+function same(a, b) {
+  const x = new TextEncoder().encode(String(a));
+  const y = new TextEncoder().encode(String(b));
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get("Origin");
+    const headers = cors(env, origin);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (request.method !== "POST") return reply({ error: { code: "method", message: "POST only." } }, 405, headers);
+    if (origin !== env.ALLOWED_ORIGIN) return reply({ error: { code: "origin", message: "Not allowed from this site." } }, 403, headers);
+    if (!env.PASSCODE || !same(request.headers.get("X-Passcode") || "", env.PASSCODE))
+      return reply({ error: { code: "passcode", message: "Wrong passcode — check it under “Your details”." } }, 401, headers);
+
+    let input;
+    try { input = await request.json(); } catch { return reply({ error: { code: "bad_request", message: "Invalid request." } }, 400, headers); }
+    const prompt = String(input?.prompt || "");
+    if (!prompt || prompt.length > MAX_PROMPT_CHARS) return reply({ error: { code: "bad_request", message: "The request is empty or too long." } }, 400, headers);
+    const webSearch = input.webSearch === true;
+    const effort = EFFORT[input.tier] || "medium";
+
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+    const messages = [{ role: "user", content: prompt }];
+    const params = {
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort },
+      ...(webSearch ? { tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 5 }] } : {}),
+    };
+
+    try {
+      let response = await client.beta.messages.create({ ...params, messages });
+      let container = response.container?.id;
+      // Web search runs server-side; a long search can pause and must be resumed.
+      for (let i = 0; i < 5 && response.stop_reason === "pause_turn"; i++) {
+        messages.push({ role: "assistant", content: response.content });
+        response = await client.beta.messages.create({ ...params, messages, ...(container ? { container } : {}) });
+        container = response.container?.id || container;
+      }
+      if (response.stop_reason === "refusal")
+        return reply({ error: { code: "refusal", message: "Claude declined this request." } }, 422, headers);
+      if (response.stop_reason === "pause_turn")
+        return reply({ error: { code: "timeout", message: "The search took too long — try again or paste the ad text." } }, 504, headers);
+      const text = response.content.filter(b => b.type === "text").map(b => b.text).join("");
+      return reply({ text, truncated: response.stop_reason === "max_tokens" }, 200, headers);
+    } catch (error) {
+      if (error instanceof Anthropic.RateLimitError)
+        return reply({ error: { code: "rate_limited", message: "Claude is busy — try again in a minute." } }, 429, headers);
+      if (error instanceof Anthropic.AuthenticationError)
+        return reply({ error: { code: "server_key", message: "The server's API key is not working — tell the owner." } }, 502, headers);
+      if (error instanceof Anthropic.BadRequestError)
+        return reply({ error: { code: "bad_request", message: "Claude could not take this request: " + error.message } }, 400, headers);
+      if (error instanceof Anthropic.APIError)
+        return reply({ error: { code: "api", message: `Claude error ${error.status ?? ""} — try again.` } }, 502, headers);
+      return reply({ error: { code: "network", message: "Could not reach Claude — try again." } }, 502, headers);
+    }
+  },
+};
