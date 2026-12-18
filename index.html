@@ -8,196 +8,305 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#111111,#f2f2f2);--mute:light-dark(#6b6b6b,#a3a3a3);--line:light-dark(#e6e6e6,#2c2c2c);--soft:light-dark(#f5f4f2,#1c1c1c);--acc:light-dark(#c8102e,#ff4d63);--accink:#fff;--ok:light-dark(#1d7a46,#5fd197)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3f1ec,#121212);--card:light-dark(#ffffff,#1e1e1e);--ink:light-dark(#111111,#f3f1ec);--mute:light-dark(#8a8780,#9a978f);
+  --line:light-dark(#e6e2da,#2e2e2e);--soft:light-dark(#f7f5f1,#181818);--bad:light-dark(#d93a2b,#ff7a6b);--good:light-dark(#1f8a4c,#7ee0a5);
+  --tile-ink:#111;--mix:28%;
+  --c-interested:#e7e2ff;--c-preparing:#6f9dff;--c-applied:#ffee6b;--c-interview:#ffb3d6;--c-offer:#c3f86b;--c-closed:#dcd8d0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--mix:9%}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--mix:9%}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--ink);background:transparent;border-radius:999px;padding:9px 18px;min-height:44px;font-weight:500}
-button.pri{background:var(--ink);color:var(--bg)}button.acc{background:var(--acc);border-color:var(--acc);color:var(--accink)}
-button.ghost{border-color:transparent}button:disabled{opacity:.45;cursor:default}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-input,select,textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;font-size:16px}
+button{cursor:pointer;border:0;background:var(--card);border-radius:999px;padding:12px 22px;min-height:52px;font-size:16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:10px;transition:transform .12s,filter .12s}
+button:hover:not(:disabled){filter:brightness(.96)}button:active:not(:disabled){transform:scale(.97)}
+button.pri{background:var(--ink);color:var(--bg)}
+button.big{min-height:64px;font-size:18px;padding:12px 26px 12px 12px}
+button.big .ic{width:44px;height:44px;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center}
+button.lime{background:var(--c-offer);color:var(--tile-ink)}button.blue{background:var(--c-preparing);color:var(--tile-ink)}
+button.line{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line)}
+button.ghost{background:transparent}
+button.round{width:52px;padding:0}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--c-preparing);outline-offset:2px}
+input,select,textarea{width:100%;border:1.5px solid var(--line);background:var(--card);border-radius:16px;padding:12px 14px;font-size:16px}
+input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 textarea{resize:vertical;line-height:1.5}
-label{display:block;font-size:13px;color:var(--mute);margin:0 0 4px}
-.wrap{max-width:1440px;margin:0 auto;padding:0 20px}
-.note{font-size:13px;color:var(--mute)}
+select{min-height:52px}
+label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px;font-weight:500}
+.wrap{max-width:1440px;margin:0 auto;padding:0 24px}
+@media(max-width:600px){.wrap{padding:0 16px}}
+.note{font-size:15px;color:var(--mute)}
+.state{font-size:16px;font-weight:500}
+.state.err{color:var(--bad)}
+.card{background:var(--card);border-radius:28px;padding:24px}
+@media(max-width:600px){.card{padding:18px;border-radius:24px}}
+.card h3{font-size:22px;line-height:1.15;margin:0 0 16px;font-weight:600;display:flex;align-items:center;gap:12px}
+.num{width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);display:inline-grid;place-items:center;font-size:16px;flex:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:720px){.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.grid2{grid-template-columns:minmax(0,1fr)}}
 [hidden]{display:none!important}
+#banner{background:var(--c-interview);color:var(--tile-ink);font-weight:500;padding:12px 24px;text-align:center}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-spark" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5c.5 5.6 4.9 10 10.5 10.5-5.6.5-10 4.9-10.5 10.5C11.5 16.9 7.1 12.5 1.5 12 7.1 11.5 11.5 7.1 12 1.5z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></g></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M8 7h9v9"/></symbol>
+</svg>
 
 <style>
-header{border-bottom:1px solid var(--line)}
-header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding-block:18px}
-header h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0;font-weight:600;letter-spacing:-.01em}
-#stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:14px;margin-inline-end:auto}
-#stats b{color:var(--ink);font-size:18px;font-weight:600;margin-inline-end:4px}
-#banner{background:var(--soft);font-size:14px;padding:8px 20px;text-align:center}
+header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 20px;padding-top:36px;padding-bottom:20px}
+header h1{font-size:clamp(36px,5vw,58px);line-height:1;margin:0;font-weight:700;letter-spacing:-.02em;margin-inline-end:auto}
+header h1 span{display:block;color:var(--mute)}
+header .acts{display:flex;gap:10px;align-items:center}
+#upnext{display:flex;gap:10px;overflow-x:auto;padding:4px 24px 8px;max-width:1440px;margin:0 auto;scrollbar-width:none}
+#upnext button{flex:none;min-height:48px;font-size:15px;font-weight:500;padding:8px 18px 8px 8px;background:var(--card)}
+#upnext b{border-radius:999px;padding:6px 12px;color:var(--tile-ink);font-weight:600}
 </style>
 <header>
   <div class="wrap">
-    <h1>Applications</h1>
-    <div id="stats"></div>
-    <button id="btnProfile" class="ghost">Your details</button>
-    <button id="btnNew" class="acc">New application</button>
+    <h1>Your job hunt<span id="hSub">Let’s get started</span></h1>
+    <div class="acts">
+      <button id="btnProfile" class="round" aria-label="Your details" title="Your details"><svg width="24" height="24"><use href="#i-user"/></svg></button>
+      <button id="btnNew" class="pri big"><span class="ic"><svg width="22" height="22"><use href="#i-plus"/></svg></span>New application</button>
+    </div>
   </div>
 </header>
 <div id="banner" hidden></div>
+<nav id="upnext" hidden aria-label="Up next"></nav>
 
 <style>
-#board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(205px,1fr);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:20px;max-width:1440px;margin:0 auto;min-height:60vh}
-@media(max-width:600px){#board{grid-auto-columns:82%}}
-.col{scroll-snap-align:start;background:var(--soft);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;min-height:300px}
-.col.over{outline:2px dashed var(--acc)}
-.col h2{font-size:14px;font-weight:600;margin:4px 6px 2px;display:flex;justify-content:space-between}
-.col h2 span{color:var(--mute);font-weight:500}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;text-align:start;display:block;width:100%;min-height:0;font-weight:400}
-.card:hover{border-color:var(--ink)}
-.card .co{font-weight:600;font-size:16px;line-height:1.25}
-.card .ro{font-size:14px;margin-top:2px}
-.card .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.chip{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;color:var(--mute)}
-.chip.hot{border-color:var(--acc);color:var(--acc)}
-.chip.done{border-color:var(--ok);color:var(--ok)}
-.empty{font-size:13px;color:var(--mute);padding:6px}
-.col .add{border-style:dashed;border-color:var(--line);color:var(--mute);border-radius:12px}
-.sample{font-size:12px;color:var(--mute);text-align:center;padding:0 20px 10px}
+#home{max-width:1440px;margin:0 auto;padding:8px 24px 40px}
+@media(max-width:600px){#home{padding:8px 16px 32px}}
+#setup{background:var(--ink);color:var(--bg);border-radius:28px;padding:24px;margin:10px 0 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 24px;align-items:center}
+#setup h2{margin:0 0 4px;font-size:26px;line-height:1.1}
+#setup ul{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+#setup li{border-radius:999px;padding:6px 14px;background:color-mix(in srgb,var(--bg) 14%,transparent);font-weight:500}
+#setup li.ok{background:var(--c-offer);color:var(--tile-ink)}
+#setup button{background:var(--c-offer);color:var(--tile-ink)}
+@media(max-width:640px){#setup{grid-template-columns:minmax(0,1fr)}}
+#board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(230px,1fr);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.col{scroll-snap-align:start;display:flex;flex-direction:column;gap:10px;min-height:360px;border-radius:28px;padding:8px;background:color-mix(in srgb,var(--c) var(--mix),var(--bg))}
+.col.over{outline:3px dashed var(--ink);outline-offset:-3px}
+.col .head{background:var(--c);color:var(--tile-ink);border-radius:22px;padding:16px 18px 14px;display:flex;flex-direction:column;gap:2px}
+.col .head b{font-size:48px;line-height:1;font-weight:600;letter-spacing:-.02em}
+.col .head span{font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px}
+.col .head span::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--tile-ink);opacity:.7}
+.job{background:var(--card);border-radius:20px;padding:16px 18px;text-align:start;display:block;width:100%;min-height:0;font-weight:400;font-size:15px;box-shadow:0 1px 0 var(--line)}
+.job:hover{filter:none;box-shadow:0 0 0 2px var(--ink)}
+.job .co{font-weight:600;font-size:18px;line-height:1.2}
+.job .ro{color:var(--mute);margin-top:2px}
+.job .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--soft);color:var(--ink)}
+.chip.hot{background:var(--bad);color:#fff}.chip.done{background:var(--c-offer);color:var(--tile-ink)}
+.empty{font-size:14px;color:var(--mute);padding:10px 12px;text-align:center}
+.col .add{background:transparent;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c) 70%,var(--line));color:var(--ink);border-radius:20px;min-height:56px}
+@media(max-width:700px){
+  #board{grid-auto-flow:row;grid-auto-columns:auto;overflow:visible}
+  .col{min-height:0}.col.none{display:none}
+  .col .head{flex-direction:row-reverse;justify-content:space-between;align-items:center}
+  .col .head b{font-size:32px}
+}
 </style>
-<main id="board" aria-label="Applications by status"></main>
+<main id="home">
+  <section id="setup" hidden aria-label="Setup"></section>
+  <div id="board" aria-label="Applications by status"></div>
+</main>
 
 <style>
-#detail{max-width:1440px;margin:0 auto;padding:20px}
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:18px}
-.top h2{font-size:clamp(26px,3.4vw,38px);line-height:1.05;margin:0;font-weight:600;margin-inline-end:auto}
-.top h2 small{display:block;font-size:17px;font-weight:400;color:var(--mute);margin-top:6px}
-.top select{width:auto;min-height:44px;border-radius:999px;padding-inline:16px;font-weight:600}
-.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px}
-@media(max-width:980px){.split{grid-template-columns:minmax(0,1fr)}}
-.panel h3{font-size:18px;margin:26px 0 10px;font-weight:600}
-.panel h3:first-child{margin-top:0}
-.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media(max-width:520px){.grid2{grid-template-columns:minmax(0,1fr)}}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
-#jd{min-height:260px;font-size:15px}
-.reqs{margin:10px 0 0;padding-inline-start:18px;font-size:15px}
-.reqs li{margin:2px 0}
-.summary{font-size:15px;background:var(--soft);border-radius:12px;padding:12px 14px;margin-top:10px}
-.summary a{color:var(--acc)}
+#detail{max-width:1440px;margin:0 auto;padding:28px 24px 48px}
+@media(max-width:600px){#detail{padding:20px 16px 40px}}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:22px}
+.top h2{font-size:clamp(32px,4.6vw,52px);line-height:1;margin:0;font-weight:700;letter-spacing:-.02em;margin-inline-end:auto}
+.top h2 small{display:block;color:var(--mute);font-size:inherit;font-weight:700}
+#dStatus{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 22px}
+#dStatus button{min-height:44px;font-size:15px;padding:8px 16px;background:var(--card);color:var(--ink)}
+#dStatus button[aria-pressed=true]{background:var(--c);color:var(--tile-ink);box-shadow:inset 0 0 0 2px var(--tile-ink)}
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
+.stack{display:grid;gap:18px}
+@media(max-width:1000px){.split{grid-template-columns:minmax(0,1fr)}}
+#jd{min-height:240px;font-size:15px}
+details.more{margin-top:18px;border-top:1.5px solid var(--line);padding-top:14px}
+details.more summary{cursor:pointer;font-weight:600;font-size:17px;min-height:44px;display:flex;align-items:center;justify-content:space-between;list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:"+";font-size:26px;font-weight:400;line-height:1}
+details.more[open] summary::after{content:"−"}
+.summary{font-size:15px;background:var(--c-interested);color:var(--tile-ink);border-radius:20px;padding:16px 18px;margin-top:14px}
+.summary a{color:inherit}
+.reqs{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.reqs li{background:rgba(255,255,255,.7);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:500}
+#openUrl{font-weight:600;color:var(--ink);display:inline-flex;gap:6px;align-items:center}
 </style>
 <section id="detail" hidden>
   <div class="top">
-    <button id="btnBack" class="ghost" aria-label="Back to board">← Board</button>
+    <button id="btnBack" class="round" aria-label="Back to board"><svg width="24" height="24"><use href="#i-back"/></svg></button>
     <h2 id="dTitle"></h2>
-    <select id="dStatus" aria-label="Status"></select>
     <button id="btnDelete" class="ghost">Delete</button>
   </div>
+  <div id="dStatus" role="group" aria-label="Status"></div>
   <div class="split">
-    <div class="panel">
-      <h3>1 · The job</h3>
-      <div class="grid2">
-        <div><label for="fCompany">Company</label><input id="fCompany" autocomplete="off"></div>
-        <div><label for="fRole">Role</label><input id="fRole" autocomplete="off"></div>
-        <div><label for="fLocation">Location</label><input id="fLocation" autocomplete="off"></div>
-        <div><label for="fContact">Contact person</label><input id="fContact" autocomplete="off" placeholder="If the ad names one"></div>
-        <div><label for="fDeadline">Deadline</label><input id="fDeadline" type="date"></div>
-        <div><label for="fApplied">Applied on</label><input id="fApplied" type="date"></div>
+    <div class="stack">
+      <div class="card">
+        <h3><span class="num">1</span>The job ad</h3>
+        <label for="fUrl">Link to the posting</label>
+        <input id="fUrl" type="url" placeholder="https://…" autocomplete="off">
+        <div class="row" style="margin-top:8px"><a id="openUrl" href="#" target="_blank" rel="noopener" hidden>Open posting <svg width="16" height="16"><use href="#i-arrow"/></svg></a></div>
+        <div style="margin-top:10px"><label for="jd">Paste the full text of the ad</label><textarea id="jd" placeholder="Copy everything from the job page and paste it here."></textarea></div>
+        <div class="row">
+          <button id="btnGo" class="pri big"><span class="ic"><svg width="22" height="22"><use href="#i-spark"/></svg></span>Read ad & write my letter</button>
+        </div>
+        <div class="row">
+          <button id="btnAnalyse" class="line">Only read the ad</button>
+          <button id="btnSearch" class="line">Find it online</button>
+        </div>
+        <div class="row"><span id="anState" class="state"></span></div>
+        <div id="anOut"></div>
+        <details class="more" id="moreJob">
+          <summary>Job details</summary>
+          <div class="grid2" style="margin-top:10px">
+            <div><label for="fCompany">Company</label><input id="fCompany" autocomplete="off"></div>
+            <div><label for="fRole">Role</label><input id="fRole" autocomplete="off"></div>
+            <div><label for="fLocation">Location</label><input id="fLocation" autocomplete="off"></div>
+            <div><label for="fContact">Contact person</label><input id="fContact" autocomplete="off" placeholder="If the ad names one"></div>
+            <div><label for="fDeadline">Deadline</label><input id="fDeadline" type="date"></div>
+            <div><label for="fApplied">Applied on</label><input id="fApplied" type="date"></div>
+          </div>
+        </details>
       </div>
-      <div style="margin-top:12px"><label for="fUrl">Link to the posting</label><input id="fUrl" type="url" placeholder="https://…" autocomplete="off"></div>
-      <div class="row"><a id="openUrl" href="#" target="_blank" rel="noopener" hidden>Open posting ↗</a></div>
-      <div style="margin-top:12px"><label for="jd">Job description — paste the full text of the ad</label><textarea id="jd" placeholder="Copy everything from the job page and paste it here."></textarea></div>
-      <div class="row">
-        <button id="btnAnalyse" class="pri">Read the ad</button>
-        <button id="btnSearch">Find it online</button>
-        <span id="anState" class="note"></span>
+      <div class="card">
+        <h3>Notes</h3>
+        <textarea id="fNotes" rows="4" placeholder="Interview dates, people you spoke to, follow-ups…"></textarea>
       </div>
-      <div id="anOut"></div>
-      <h3>Notes</h3>
-      <textarea id="fNotes" rows="4" placeholder="Interview dates, people you spoke to, follow-ups…"></textarea>
     </div>
 
-    <div class="panel">
-      <h3>2 · Cover letter</h3>
-      <div class="grid2">
-        <div><label for="lLang">Language</label><select id="lLang"><option value="en">English</option><option value="de">German</option></select></div>
-        <div><label for="lDate">Letter date</label><input id="lDate" type="date"></div>
-      </div>
-      <div class="row">
-        <button id="btnWrite" class="acc">Write tailored letter</button>
-        <button id="btnUndo" class="ghost" disabled>Undo</button>
-        <span id="wrState" class="note"></span>
-      </div>
-      <div id="changes"></div>
-      <div class="lwrap">
-        <div>
-          <label for="lText">Text — first block is the greeting; blank lines separate paragraphs</label>
-          <textarea id="lText" rows="22"></textarea>
-          <div class="fit" id="fit"></div>
-          <div class="row">
-            <input id="lAsk" placeholder="Ask for a change, e.g. ‘more about events’" autocomplete="off" style="flex:1 1 220px">
-            <button id="btnAsk">Apply</button>
-            <button id="btnShorten" hidden>Shorten to fit</button>
+    <div class="stack">
+      <div class="card">
+        <h3><span class="num">2</span>Cover letter</h3>
+        <div class="grid2">
+          <div><label for="lLang">Language</label><select id="lLang"><option value="en">English</option><option value="de">German</option></select></div>
+          <div><label for="lDate">Letter date</label><input id="lDate" type="date"></div>
+        </div>
+        <div class="row">
+          <button id="btnWrite" class="blue">Write tailored letter</button>
+          <button id="btnUndo" class="line" disabled>Undo</button>
+        </div>
+        <div class="row"><span id="wrState" class="state"></span></div>
+        <div id="changes"></div>
+        <div class="lwrap">
+          <div>
+            <label for="lText">Text — first block is the greeting; blank lines separate paragraphs</label>
+            <textarea id="lText" rows="22"></textarea>
+            <div class="row">
+              <input id="lAsk" placeholder="Ask for a change, e.g. ‘more about events’" autocomplete="off" style="flex:1 1 220px">
+              <button id="btnAsk" class="pri">Apply</button>
+            </div>
+          </div>
+          <div>
+            <div class="fitrow"><span class="fit" id="fit"></span><button id="btnShorten" class="pri" hidden>Shorten to fit</button></div>
+            <canvas id="preview" aria-label="A4 preview of the cover letter"></canvas>
           </div>
         </div>
-        <div><label>Preview</label><canvas id="preview" aria-label="A4 preview of the cover letter"></canvas></div>
+        <div class="row" style="margin-top:18px">
+          <button id="btnPdf" class="lime big"><span class="ic" style="background:var(--tile-ink);color:var(--c-offer)"><svg width="22" height="22"><use href="#i-arrow"/></svg></span>Export PDF</button>
+          <span id="pdfState" class="state"></span>
+        </div>
       </div>
-      <div class="row" style="margin-top:16px">
-        <button id="btnPdf" class="pri">Export PDF</button>
-        <span id="pdfState" class="note"></span>
+      <div class="card mail">
+        <h3><span class="num">3</span>Send it</h3>
+        <div><label for="eSubject">Subject</label><input id="eSubject" autocomplete="off"></div>
+        <div style="margin-top:12px"><label for="eBody">Message</label><textarea id="eBody" rows="7"></textarea></div>
+        <div class="row"><button id="btnCopy" class="pri">Copy subject and message</button><button id="btnApplied" class="line">Mark as applied</button></div>
+        <div class="row"><span id="cpState" class="state"></span></div>
       </div>
-      <h3>3 · Email to send it with</h3>
-      <div><label for="eSubject">Subject</label><input id="eSubject" autocomplete="off"></div>
-      <div style="margin-top:10px"><label for="eBody">Message</label><textarea id="eBody" rows="7"></textarea></div>
-      <div class="row"><button id="btnCopy">Copy subject and message</button><button id="btnApplied" class="ghost">Mark as applied</button><span id="cpState" class="note"></span></div>
     </div>
   </div>
 </section>
 <style>
-.lwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:12px}
-@media(max-width:1200px){.lwrap{grid-template-columns:minmax(0,1fr)}}
-#lText{font-size:15px;min-height:420px}
-#preview{width:100%;aspect-ratio:595.28/841.89;background:#fff;border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.08);display:block}
-.fit{font-size:14px;margin-top:8px;font-weight:500}
-.fit.bad{color:var(--acc)}.fit.good{color:var(--ok)}
-#changes ul{margin:12px 0 0;padding:12px 14px 12px 32px;background:var(--soft);border-radius:12px;font-size:14px}
-#changes li.warn{color:var(--acc)}
+.lwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:16px}
+@media(max-width:1250px){.lwrap{grid-template-columns:minmax(0,1fr)}}
+#lText{font-size:15px;min-height:440px}
+.fitrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;min-height:44px}
+.fit{font-size:15px;font-weight:600;border-radius:999px;padding:8px 14px;background:var(--soft)}
+.fit:empty{display:none}
+.fit.bad{background:var(--bad);color:#fff}.fit.good{background:var(--c-offer);color:var(--tile-ink)}
+#preview{width:100%;aspect-ratio:595.28/841.89;background:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.10);display:block}
+#changes ul{margin:14px 0 0;padding:14px 16px 14px 34px;background:var(--soft);border-radius:18px;font-size:15px}
+#changes li.warn{color:var(--bad);font-weight:500}
+.card.mail{background:var(--c-applied);color:var(--tile-ink)}
+.card.mail label{color:rgba(0,0,0,.6)}
+.card.mail input,.card.mail textarea{background:#fff;color:#111;border-color:transparent}
+.card.mail .num{background:#111;color:var(--c-applied)}
+.card.mail button.pri{background:#111;color:#fff}
+.card.mail button.line{box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.3);color:#111}
 </style>
 
 <style>
-#profile{max-width:1100px;margin:0 auto;padding:20px}
-#profile .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-@media(max-width:720px){#profile .grid3{grid-template-columns:minmax(0,1fr)}}
-#profile textarea{min-height:260px;font-size:14px}
-#profile h3{margin:28px 0 8px}
+#profile{max-width:1100px;margin:0 auto;padding:28px 24px 48px}
+@media(max-width:600px){#profile{padding:20px 16px 40px}}
+#profile .stack{gap:16px}
+#profile textarea{min-height:240px;font-size:15px}
+#profile .card h3{font-size:20px}
+.check{display:flex;gap:12px;align-items:center;margin:0;color:var(--ink);font-size:16px;font-weight:500;min-height:44px;cursor:pointer}
+.check input{width:24px;height:24px;accent-color:var(--ink)}
+#pSigImg{height:56px;background:#fff;border-radius:12px;padding:6px}
+.card.access{background:var(--c-preparing);color:var(--tile-ink)}
+.card.access label{color:rgba(0,0,0,.65)}
+.card.access input{background:#fff;color:#111;border-color:transparent}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 </style>
 <section id="profile" hidden>
-  <div class="top"><button id="btnBack2" class="ghost">← Board</button><h2>Your details<small>Used for every letter. Saved automatically, in this browser only.</small></h2></div>
-  <div class="grid3">
-    <div><label for="pName">Name</label><input id="pName"></div>
-    <div><label for="pStreet">Street</label><input id="pStreet"></div>
-    <div><label for="pPost">Postcode</label><input id="pPost"></div>
-    <div><label for="pCity">City</label><input id="pCity"></div>
-    <div><label for="pEmail">Email</label><input id="pEmail" type="email"></div>
-    <div><label for="pPhone">Phone</label><input id="pPhone" type="tel"></div>
+  <div class="top"><button id="btnBack2" class="round" aria-label="Back to board"><svg width="24" height="24"><use href="#i-back"/></svg></button><h2>Your details<small>Saved in this browser only</small></h2></div>
+  <div class="stack">
+    <div class="card access">
+      <h3>Access to Claude</h3>
+      <div class="grid3"><div><label for="pPass">Passcode from the person who shared this tool</label><input id="pPass" type="password" autocomplete="off"></div></div>
+    </div>
+    <div class="card">
+      <h3>About you</h3>
+      <div class="grid3">
+        <div><label for="pName">Name</label><input id="pName"></div>
+        <div><label for="pStreet">Street</label><input id="pStreet"></div>
+        <div><label for="pPost">Postcode</label><input id="pPost"></div>
+        <div><label for="pCity">City</label><input id="pCity"></div>
+        <div><label for="pEmail">Email</label><input id="pEmail" type="email"></div>
+        <div><label for="pPhone">Phone</label><input id="pPhone" type="tel"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>CV facts</h3>
+      <p class="note" style="margin-top:-8px">The only facts Claude may use about you. Paste your CV as text; one language is enough.</p>
+      <div class="grid2"><div><label for="pCvEn">English</label><textarea id="pCvEn"></textarea></div><div><label for="pCvDe">German</label><textarea id="pCvDe"></textarea></div></div>
+    </div>
+    <div class="card">
+      <h3>Base letter</h3>
+      <p class="note" style="margin-top:-8px">Optional: a cover letter you wrote before. Claude keeps its voice and structure.</p>
+      <div class="grid2"><div><label for="pBaseEn">English</label><textarea id="pBaseEn"></textarea></div><div><label for="pBaseDe">German</label><textarea id="pBaseDe"></textarea></div></div>
+    </div>
+    <div class="card">
+      <h3>Signature</h3>
+      <div class="row" style="margin-top:0">
+        <button class="line file" type="button">Upload PNG<input id="pSigFile" type="file" accept="image/png" aria-label="Upload signature PNG"></button>
+        <img id="pSigImg" alt="Your signature" hidden>
+        <button id="btnSigRemove" class="ghost" hidden>Remove</button>
+      </div>
+      <div class="row"><label class="check"><input id="pSig" type="checkbox"> Add my signature under the letter</label></div>
+    </div>
+    <div class="card">
+      <h3>Backup</h3>
+      <p class="note" style="margin-top:-8px">Everything lives in this browser. Download a backup now and then, or to move to another computer.</p>
+      <div class="row"><button id="btnBackup" class="pri">Download backup</button><button class="line file" type="button">Restore from backup<input id="fRestore" type="file" accept="application/json,.json" aria-label="Restore from backup"></button></div>
+    </div>
+    <div class="row"><span id="pState" class="state"></span></div>
   </div>
-  <h3>Signature</h3>
-  <div class="row">
-    <label for="pSigFile" style="margin:0"><span class="note">PNG with a transparent or white background</span></label>
-    <input id="pSigFile" type="file" accept="image/png" style="width:auto">
-    <img id="pSigImg" alt="Your signature" hidden style="height:44px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:4px">
-    <button id="btnSigRemove" class="ghost" hidden>Remove</button>
-  </div>
-  <div class="row"><label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);font-size:15px"><input id="pSig" type="checkbox" style="width:20px;height:20px"> Add my signature under the letter</label></div>
-  <h3>Access to Claude</h3>
-  <div class="grid3"><div><label for="pPass">Passcode (from the person who shared this tool)</label><input id="pPass" type="password" autocomplete="off"></div></div>
-  <h3>CV facts — the only facts Claude may use</h3>
-  <div class="grid2"><div><label for="pCvEn">English</label><textarea id="pCvEn"></textarea></div><div><label for="pCvDe">German</label><textarea id="pCvDe"></textarea></div></div>
-  <h3>Base letters — voice and structure to follow</h3>
-  <div class="grid2"><div><label for="pBaseEn">English</label><textarea id="pBaseEn"></textarea></div><div><label for="pBaseDe">German</label><textarea id="pBaseDe"></textarea></div></div>
-  <h3>Backup</h3>
-  <p class="note">Everything is saved in this browser only. Download a backup now and then, or to move to another computer.</p>
-  <div class="row"><button id="btnBackup">Download backup</button><label for="fRestore" class="note" style="margin:0">Restore from backup</label><input id="fRestore" type="file" accept="application/json,.json" style="width:auto"><span id="pState" class="note"></span></div>
 </section>
 
 <script src="config.js"></script>
