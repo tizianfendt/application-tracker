@@ -5,6 +5,7 @@ A job application board with Claude-tailored cover letters (English or German), 
 - Board: Interested → Preparing → Applied → Interview → Offer → Closed, with deadline and follow-up reminders.
 - Paste a job ad → Claude reads it (company, role, contact, deadline, requirements), or finds it online.
 - "Write tailored letter" uses only the facts in your CV and follows your own base letter; it shortens itself to fit one page.
+- Keyword check: the ad's key terms in its own wording, which ones your letter covers (live as you edit), which your CV supports (one click to work them in), and which your CV doesn't show (never added for you).
 - Export the letter as a PDF and copy a matching email.
 
 Everything you enter stays in your own browser (localStorage). Use "Download backup" under *Your details* to keep a copy or move computers.
