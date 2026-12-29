@@ -63,6 +63,7 @@ $('setup').addEventListener('click', e => { if (e.target.closest('[data-setup]')
 function cardHtml(j) {
   const chips = [];
   if (j.letter?.lang) chips.push(`<span class="chip">${j.letter.lang === 'de' ? 'DE' : 'EN'}</span>`);
+  const sc = scoreOf(j); if (sc) chips.unshift(`<span class="chip" style="background:${sc.color};color:var(--tile-ink)" title="Application score">${sc.total}/100</span>`);
   if (j.letter?.exported) chips.push('<span class="chip done">PDF ready</span>');
   if (['interested', 'preparing'].includes(j.status) && j.deadline) {
     const d = daysFrom(j.deadline);
@@ -135,12 +136,94 @@ function renderSteps() {
   const done = [!!(j.jd || '').trim(), !!j.letter?.text, !!j.cvDone, !!j.applied];
   $('steps').innerHTML = STEPS.map((l, i) => `<button type="button" data-n="${i + 1}" class="${done[i] ? 'done' : ''}"${n === i + 1 ? ' aria-current="step"' : ''}><span class="num">${done[i] ? '✓' : i + 1}</span>${l}</button>`).join('');
   for (const c of document.querySelectorAll('#detail [data-step]')) c.hidden = +c.dataset.step !== n;
-  $('stepNav').hidden = n === 1; $('btnNext').hidden = n === STEPS.length; $('btnNext').textContent = 'Next: ' + (STEPS[n] || '');
+  renderScore();
+  $('btnPrev').hidden = n === 1; $('stepPos').textContent = `${n} of ${STEPS.length}`; $('btnNext').hidden = n === STEPS.length; $('btnNext').textContent = 'Next: ' + (STEPS[n] || '');
 }
 function goStep(n) { J().step = n; save(); renderSteps(); window.scrollTo(0, 0); }
 $('steps').onclick = e => { const b = e.target.closest('[data-n]'); if (b) goStep(+b.dataset.n); };
 $('btnPrev').onclick = () => goStep(stepOf(J()) - 1);
 $('btnNext').onclick = () => goStep(stepOf(J()) + 1);
+
+// ---------- score ----------
+// How well the application matches the ad, counted locally from the keyword check. Not a hiring prediction.
+// A fact in the person's own words; it goes to the end of their CV facts and counts as evidence from then on.
+function addFact(j, keyword, text) {
+  const p = profile(), lang = j.letter?.lang === 'de' ? 'de' : 'en', other = lang === 'de' ? 'en' : 'de';
+  const key = 'cv_' + (p['cv_' + lang].trim() || !p['cv_' + other].trim() ? lang : other);
+  const head = CV.parse(p[key]).extra.length ? '' : '\n\nADDITIONAL FACTS';
+  p[key] = `${p[key].trimEnd()}${head}\n- ${keyword}: ${text}`; state.profile = p;
+  for (const k of j.analysis?.keywords || []) if (k.term.toLowerCase() === keyword.toLowerCase()) k.cv = true;
+}
+const plainCompany = s => String(s || '').replace(/\b(gmbh|ag|se|kg|inc|ltd|llc|b\.?v|co)\b\.?/gi, '').replace(/[&,\s]+$/, '').trim();
+const plainRole = s => String(s || '').replace(/\([^)]*\)/g, '').split(/\s[-–|]\s|,/)[0].trim();
+function scoreOf(j) {
+  const kws = j.analysis?.keywords || []; if (!kws.length) return null;
+  const text = j.letter?.text || '', lang = j.letter?.lang === 'de' ? 'de' : 'en', p = profile();
+  const checked = kws.filter(k => k.cv !== null), mine = kws.filter(k => k.cv === true), absent = kws.filter(k => k.cv === false);
+  const cv = j.cv?.lang === lang ? j.cv : null, doc = cv ? CV.apply(CV.parse(cv.base), cv.changes) : CV.parse(cvText(lang));
+  const cvAll = [doc.about, ...doc.experience.flatMap(e => [e.title, ...e.sub, ...e.bullets]), ...doc.education.flatMap(e => [e.title, ...e.sub, ...e.bullets]), ...doc.skills, ...doc.languages].join('\n');
+  const inLetter = mine.filter(k => hasKeyword(text, k.term)).length, inCv = mine.filter(k => hasKeyword(cvAll, k.term)).length;
+  const pending = (cv?.changes || []).filter(c => c.status === 'pending').length;
+  const sal = splitLetter(text).salutation, surname = String(j.contact || '').trim().split(/\s+/).pop();
+  const company = plainCompany(j.company), role = plainRole(j.analysis.title || j.role);
+  const claims = text ? absent.filter(k => hasKeyword(text, k.term)) : [];
+  // got: 0..1 share of the points; go: step and element to jump to
+  const item = (label, max, got, tip, step, el) => ({ label, max, got: Math.min(1, Math.max(0, +got || 0)), tip, step, el });
+  const groups = [
+    { name: 'Your profile', items: [
+      item(checked.length ? `Your CV facts show ${mine.length} of ${checked.length} keywords` : 'CV facts compared with the ad', 30, checked.length ? mine.length / checked.length : 0, checked.length ? 'Add experience the ad asks for, if you have it' : 'Add your CV facts, then read the ad again', checked.length ? 0 : 1, checked.length ? 'facts' : 'btnGo')
+    ] },
+    { name: 'Letter', items: [
+      item('Letter written', 8, !!text, 'Write the letter', 2, 'btnWrite'),
+      ...(mine.length ? [item(`${inLetter} of ${mine.length} of your keywords used`, 12, inLetter / mine.length, 'Work more of your keywords into the letter', 2, 'kw')] : []),
+      ...(company ? [item('Names the company', 6, text && hasKeyword(text, company), 'Mention the company by name', 2, 'lAsk')] : []),
+      ...(role ? [item('Names the role', 6, text && hasKeyword(text, role), 'Mention the job title as the ad writes it', 2, 'lAsk')] : []),
+      ...(surname ? [item('Greets the contact person', 4, sal && hasKeyword(sal, surname), `Address the letter to ${j.contact}`, 2, 'lAsk')] : []),
+      item('Fits on one page', 4, text && !j.letter.over, 'Shorten the letter to one page', 2, 'btnShorten'),
+      ...(claims.length ? [{ label: `Check: ${claims.map(k => k.term).join(', ')} not in your CV`, max: 0, got: 0, warn: true, step: 2, el: 'kw' }] : [])
+    ] },
+    { name: 'CV', items: [
+      item(pending ? `${pending} change${pending > 1 ? 's' : ''} to review` : 'CV tailored and reviewed', 15, cv && !pending, pending ? 'Review the suggested CV changes' : 'Tailor your CV to this ad', 3, pending ? 'cvChanges' : 'btnCv'),
+      ...(mine.length ? [item(`${inCv} of ${mine.length} of your keywords used`, 15, inCv / mine.length, 'Use the ad’s wording in your CV', 3, cv ? 'cvChanges' : 'btnCv')] : [])
+    ] }
+  ];
+  const all = groups.flatMap(g => g.items), max = all.reduce((n, i) => n + i.max, 0), sum = l => l.reduce((n, i) => n + i.max * i.got, 0);
+  for (const i of all) i.gain = Math.round(100 * i.max * (1 - i.got) / max);
+  for (const g of groups) g.pct = Math.round(100 * sum(g.items) / g.items.reduce((n, i) => n + i.max, 0));
+  const total = Math.round(100 * sum(all) / max);
+  // what the person can always do comes first; adding experience only helps if it is true
+  const next = all.filter(i => i.gain > 0).sort((a, b) => (a.el === 'facts') - (b.el === 'facts') || b.gain - a.gain)[0];
+  return { total, groups, next, absent, color: total >= 75 ? 'var(--c-offer)' : total >= 50 ? 'var(--c-applied)' : 'var(--c-interview)', word: total >= 75 ? 'Strong application' : total >= 50 ? 'Good, with room to improve' : 'Plenty to improve' };
+}
+let scoreOpen = matchMedia('(min-width:761px)').matches, factFor = null, scoreHtml = '';
+function renderScore() {
+  const j = J(), o = $('score'); if (!j) return;
+  const s = scoreOf(j); let h;
+  if (!s) h = `<div class="ring" style="--p:0;--sc:var(--line)"><b>–</b></div><div><h3>No score yet</h3><div class="note">${j.analysis ? 'Read the ad again to compare it with your CV.' : 'Paste the job ad and read it to see how well you match and what to improve.'}</div></div>`;
+  else {
+    const n = s.next;
+    if (factFor && (factFor.id !== j.id || !s.absent.some(k => k.term === factFor.term))) factFor = null;
+    const li = i => `<li class="${i.warn ? 'warn' : i.got >= 1 ? 'ok' : i.got > 0 ? 'part' : ''}"><button type="button" data-step-go="${i.step}" data-el="${i.el}"${i.tip && i.got < 1 ? ` title="${esc(i.tip)}"` : ''}><span class="dot" aria-hidden="true">${i.warn ? '!' : i.got >= 1 ? '✓' : ''}</span><span>${esc(i.label)}</span>${i.gain ? `<em>+${i.gain}</em>` : ''}</button></li>`;
+    h = `<div class="ring" style="--p:${s.total};--sc:${s.color}" role="img" aria-label="Score ${s.total} of 100"><b>${s.total}</b></div>
+<div><h3>${s.word}</h3><div class="note">How well this application matches the ad. Not a prediction of getting the job.</div>${n ? `<button type="button" class="next lime" data-step-go="${n.step}" data-el="${n.el}">Next: ${esc(n.tip)} (up to +${n.gain})</button>` : ''}</div>
+<details${scoreOpen ? ' open' : ''}><summary>All checkpoints</summary><div class="cps">${s.groups.map(g => `<div><h4><span>${g.name}</span><span>${g.pct}%</span></h4><div class="kwbar"><i style="width:${g.pct}%"></i></div><ul>${g.items.map(li).join('')}</ul>${g.name === 'Your profile' && s.absent.length ? `<div class="kwg" id="facts"><span>Not in your CV. Have you done this? Tap to add it, only if true.</span><ul>${s.absent.map(k => `<li><button type="button" data-fact="${esc(k.term)}">+ ${esc(k.term)}</button></li>`).join('')}</ul>${factFor ? `<div class="factrow"><input id="factText" aria-label="Your experience with ${esc(factFor.term)}" placeholder="Where and how: ${esc(factFor.term)}"><button type="button" class="pri" data-fact-save="1">Save</button></div>` : ''}</div>` : ''}</div>`).join('')}</div></details>`;
+  }
+  // unchanged output is left alone, so typing and open sections are not disturbed
+  if (h !== scoreHtml) { scoreHtml = h; o.innerHTML = h; }
+}
+$('score').addEventListener('toggle', e => { scoreOpen = e.target.open; }, true);
+$('score').addEventListener('click', e => {
+  const j = J(), b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.fact) { factFor = { id: j.id, term: b.dataset.fact }; renderScore(); $('factText')?.focus(); return; }
+  if (b.dataset.factSave) {
+    const text = $('factText').value.trim().replace(/\s+/g, ' '); if (!text) { $('factText').focus(); return; }
+    addFact(j, factFor.term, text); factFor = null; touch(j); renderKeywords(); renderCv(); return;
+  }
+  const n = +b.dataset.stepGo; if (n) goStep(n); else { scoreOpen = true; const d = $('score').querySelector('details'); if (d) d.open = true; }
+  const t = $(b.dataset.el); if (!t || t.hidden) return;
+  t.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (/^(BUTTON|INPUT)$/.test(t.tagName)) t.focus({ preventScroll: true });
+});
 
 // ---------- detail ----------
 $('dStatus').innerHTML = STATUSES.map(([k, l]) => `<button type="button" data-s="${k}" style="--c:var(--c-${k})" aria-pressed="false">${l}</button>`).join('');
@@ -158,7 +241,7 @@ function fillDetail(j) {
   $('eBody').value = j.email?.body || '';
   $('btnUndo').disabled = !(j.history || []).length;
   ['anState', 'wrState', 'pdfState', 'cpState', 'cvState', 'cvPdfState'].forEach(i => $(i).textContent = '');
-  renderSteps(); goLabel(); renderTitle(); renderAnalysis(); renderChanges(); renderKeywords(); updateUrl(); drawPreview(); renderCv();
+  $('jdBox').open = !j.analysis; renderSteps(); goLabel(); renderTitle(); renderAnalysis(); renderChanges(); renderKeywords(); updateUrl(); drawPreview(); renderCv();
 }
 function renderTitle() {
   const j = J(); const t = $('dTitle');
@@ -275,7 +358,7 @@ function applyAnalysis(j, r) {
   if (r.language === 'de' || r.language === 'en') { j.letter.lang = r.language; $('lLang').value = r.language; }
   j.analysis = { summary: r.summary || '', requirements: (r.requirements || []).slice(0, 8).map(String), angle: r.company_angle || '', sources: Array.isArray(r.sources) ? r.sources.slice(0, 5) : [], title: r.role ? String(r.role) : '', keywords: cleanKeywords(r.keywords) };
   if (j.status === 'interested') { j.status = 'preparing'; statusUI('preparing'); }
-  touch(j); renderTitle(); renderAnalysis(); renderKeywords(); drawPreview(); renderCv(); $('moreJob').open = true;
+  touch(j); renderTitle(); renderAnalysis(); renderKeywords(); drawPreview(); renderCv(); $('moreJob').open = true; $('jdBox').open = !!j.analysis.sources.length;
 }
 // CV facts go along with "Read the ad", so the same cheap call decides once which keywords the CV supports.
 function cvCheckBlock() {
@@ -524,6 +607,7 @@ async function drawPreview() {
   if (!J()) return null;
   let a; try { a = await loadAssets(); } catch { $('fit').textContent = 'Preview could not load.'; return null; }
   const lay = LetterLayout.layout(letterObj(), profile(), a.measure); lastLay = lay;
+  const cur = J(); if (cur.letter.text && cur.letter.over !== lay.overflowLines) { cur.letter.over = lay.overflowLines; save(); renderScore(); }
   const cv = $('preview'); const w = cv.clientWidth || 500; const dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr * lay.H / lay.W);
   const g = cv.getContext('2d'); const k = cv.width / lay.W;
@@ -609,10 +693,12 @@ async function drawCv() {
   const g = c.getContext('2d'), k = c.width / lay.W; g.setTransform(k, 0, 0, k, 0, 0);
   CV.paint(g, lay, photo);
   lay.empty = !doc.experience.length;
+  $('cvPhotoAdd').hidden = !!photo;
   const fit = $('cvFit'); fit.className = 'fit ' + (lay.empty ? '' : lay.overflowLines ? 'bad' : 'good');
   fit.textContent = lay.empty ? `Add your ${cvLang() === 'de' ? 'German' : 'English'} CV under “Your details”.` : lay.overflowLines ? `${lay.overflowLines} line${lay.overflowLines > 1 ? 's' : ''} too long for one page` : 'Fits on one page';
   return lay;
 }
+const markNew = (text, fresh) => text.split(/([\p{L}\p{N}]+)/u).map(w => fresh.includes(w.toLowerCase()) ? `<mark>${esc(w)}</mark>` : esc(w)).join('');
 function renderCv() {
   const c = cvTailored(), o = $('cvChanges'), n = cvPending();
   $('btnCvAll').hidden = !n; $('btnCvReset').hidden = !c;
@@ -627,13 +713,13 @@ function renderCv() {
     ...c.changes.map((x, i) => {
       const fresh = x.kind === 'text' ? CV.newWords(x.from, x.to) : [];
       return `<div class="cvc ${x.status}" data-i="${i}"><b>${esc(where(x.id))}${x.kind === 'order' ? ' · new order' : ''}</b>${x.kind === 'text'
-        ? `<div class="old">Original: ${esc(x.from)}</div><textarea aria-label="New wording">${esc(x.to)}</textarea>`
+        ? `<div class="old">Original: ${esc(x.from)}</div><div class="new">${markNew(x.to, fresh)}</div><textarea aria-label="New wording" hidden>${esc(x.to)}</textarea>`
         : `<ol>${x.order.map(k => `<li>${esc(items(x)[k])}</li>`).join('')}</ol>`}
         ${x.reason ? `<div class="note">${esc(x.reason)}</div>` : ''}
         ${x.evidence ? `<div class="note">Based on: ${x.evidence.map(q => `“${esc(q)}”`).join(' · ')}</div>` : ''}
-        ${fresh.length ? `<div class="note">New words, check they are true: <strong>${esc(fresh.join(', '))}</strong></div>` : ''}
+        ${fresh.length ? `<div class="note">Highlighted words are new: check they are true.</div>` : ''}
         ${x.keywords.length ? `<ul class="reqs">${x.keywords.map(k => `<li class="chip done">${esc(k)}</li>`).join('')}</ul>` : ''}
-        <div class="row">${btn(x, 'accepted', 'Accept')}${btn(x, 'rejected', 'Keep original')}</div></div>`;
+        <div class="row">${btn(x, 'accepted', 'Accept')}${btn(x, 'rejected', 'Keep original')}${x.kind === 'text' ? '<button type="button" class="ghost" data-act="edit">Edit</button>' : ''}</div></div>`;
     }),
     c.dropped ? `<div class="note">${c.dropped} suggestion${c.dropped > 1 ? 's were' : ' was'} removed because your CV does not back ${c.dropped > 1 ? 'them' : 'it'} up.</div>` : '',
     ...c.missing.map((m, i) => `<div class="cvc" data-m="${i}"><b>Not in your CV: ${esc(m.keyword)}</b>${m.why ? `<div class="note">${esc(m.why)}</div>` : ''}${m.added
@@ -644,14 +730,11 @@ function renderCv() {
 }
 $('cvChanges').addEventListener('click', e => {
   const act = e.target.closest('[data-act]')?.dataset.act, box = e.target.closest('.cvc'), j = J(), c = cvTailored(); if (!act || !c) return;
+  if (act === 'edit') { const t = box.querySelector('textarea'); t.hidden = false; box.querySelector('.new').hidden = true; t.focus(); return; }
   if (act === 'fact') {
     const m = c.missing[+box.dataset.m], text = box.querySelector('input').value.trim().replace(/\s+/g, ' ');
     if (!text) { box.querySelector('input').focus(); return; }
-    const p = profile(), other = c.lang === 'de' ? 'en' : 'de';
-    const key = 'cv_' + (p['cv_' + c.lang].trim() || !p['cv_' + other].trim() ? c.lang : other);
-    const head = CV.parse(p[key]).extra.length ? '' : '\n\nADDITIONAL FACTS';
-    // the section sits at the end, so later lines can simply be appended
-    p[key] = `${p[key].trimEnd()}${head}\n- ${m.keyword}: ${text}`; state.profile = p; m.added = true;
+    addFact(j, m.keyword, text); m.added = true;
   } else { const x = c.changes[+box.dataset.i]; x.status = act; }
   touch(j); renderCv();
 });
@@ -752,8 +835,8 @@ $('pSigFile').addEventListener('change', () => {
 });
 $('btnSigRemove').onclick = () => { state.profile = { ...profile(), signatureData: '', signature: false }; $('pSig').checked = false; save(); showSig(); };
 function showPhoto() { const d = profile().photoData; $('pPhotoImg').hidden = $('btnPhotoRemove').hidden = !d; if (d) $('pPhotoImg').src = d; else $('pPhotoImg').removeAttribute('src'); }
-$('pPhotoFile').addEventListener('change', async () => {
-  const f = $('pPhotoFile').files[0]; $('pPhotoFile').value = ''; if (!f) return;
+for (const [input, status] of [['pPhotoFile', 'pState'], ['cvPhotoFile', 'cvState']]) $(input).addEventListener('change', async () => {
+  const f = $(input).files[0]; $(input).value = ''; if (!f) return;
   const url = URL.createObjectURL(f);
   try {
     // crop to the CV's photo frame (top edge kept) and shrink, so it fits in browser storage
@@ -762,8 +845,8 @@ $('pPhotoFile').addEventListener('change', async () => {
     const k = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     g.imageSmoothingQuality = 'high'; g.drawImage(img, (c.width - img.naturalWidth * k) / 2, 0, img.naturalWidth * k, img.naturalHeight * k);
-    state.profile = { ...profile(), photoData: c.toDataURL('image/jpeg', .88) }; save(); showPhoto(); $('pState').textContent = 'Photo saved.';
-  } catch { say('pState', 'Could not read that image — use a JPG or PNG.', true); }
+    state.profile = { ...profile(), photoData: c.toDataURL('image/jpeg', .88) }; save(); showPhoto(); drawCv(); $(status).textContent = 'Photo saved.';
+  } catch { say(status, 'Could not read that image — use a JPG or PNG.', true); }
   URL.revokeObjectURL(url);
 });
 $('btnPhotoRemove').onclick = () => { state.profile = { ...profile(), photoData: '' }; save(); showPhoto(); };

@@ -7,6 +7,7 @@ A job application board with Claude-tailored cover letters (English or German), 
 - "Write tailored letter" uses only the facts in your CV and follows your own base letter; it shortens itself to fit one page.
 - Keyword check: the ad's key terms in its own wording, which ones your letter covers (live as you edit), which your CV supports (one click to work them in), and which your CV doesn't show (never added for you).
 - "Tailor my CV" rewords and reorders your CV to match the ad. Every change needs a quote from your own CV as proof, new numbers and unsupported keywords are blocked in code, and nothing is exported until you accept or reject each change.
+- Score per application (0–100) with checkpoints for profile, letter and CV: shows what to improve next. It measures the match with the ad, not the chance of being hired.
 - Export the letter and the CV as PDFs and copy a matching email.
 
 Everything you enter stays in your own browser (localStorage). Use "Download backup" under *Your details* to keep a copy or move computers.
