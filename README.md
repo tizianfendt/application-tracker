@@ -5,7 +5,8 @@ A job application board with Claude-tailored cover letters (English or German), 
 - Board: Interested → Preparing → Applied → Interview → Offer → Closed, with deadline and follow-up reminders.
 - Paste a job ad → Claude reads it (company, role, contact, deadline, requirements), or finds it online.
 - "Write tailored letter" uses only the facts in your CV and follows your own base letter; it shortens itself to fit one page.
-- Export the letter as a PDF and copy a matching email.
+- "Tailor my CV" rewords and reorders your CV to match the ad. Every change needs a quote from your own CV as proof, new numbers and unsupported keywords are blocked in code, and nothing is exported until you accept or reject each change.
+- Export the letter and the CV as PDFs and copy a matching email.
 
 Everything you enter stays in your own browser (localStorage). Use "Download backup" under *Your details* to keep a copy or move computers.
 
@@ -13,8 +14,9 @@ Everything you enter stays in your own browser (localStorage). Use "Download bac
 
 1. Open the site and go to **Your details**.
 2. Fill in your name and contact details, your CV facts, and a base cover letter (optional, but letters sound more like you with one). Upload a signature PNG if you like.
-3. Enter the **passcode** you were given.
-4. Add a job, paste the ad, click **Read the ad**, then **Write tailored letter**.
+3. Under **CV to export**, paste the CV as it should appear on the page (or leave it empty to use the CV facts) and upload a photo if you want one.
+4. Enter the **passcode** you were given.
+5. Add a job and follow the four steps: paste the ad and click **Read ad & write my letter**, check the letter, click **Tailor my CV**, then send. With only a link, the same button looks for the ad online first.
 
 ## How Claude is reached
 
@@ -38,4 +40,4 @@ Change the passcode any time with `npx wrangler secret put PASSCODE`. Set a mont
 ## Credits
 
 - [pdf-lib](https://github.com/Hopding/pdf-lib) and [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) (MIT), in `vendor/`.
-- [Instrument Sans](https://github.com/Instrument/instrument-sans) (SIL Open Font License 1.1), in `fonts/`.
+- [Instrument Sans](https://github.com/Instrument/instrument-sans) (SIL Open Font License 1.1), and [Tinos](https://fonts.google.com/specimen/Tinos) (SIL Open Font License 1.1), in `fonts/`.

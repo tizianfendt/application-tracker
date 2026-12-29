@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Application tracker</title>
-<meta name="description" content="A job application tracker: a board of applications by status, with Claude-tailored cover letters in English or German, an A4 preview and PDF export. Everything is saved in your own browser.">
+<meta name="description" content="A job application tracker: a board of applications by status, with Claude-tailored cover letters and CVs in English or German, an A4 preview and PDF export. Everything is saved in your own browser.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
 <style>
@@ -123,7 +123,7 @@ header .acts{display:flex;gap:10px;align-items:center}
 </main>
 
 <style>
-#detail{max-width:1440px;margin:0 auto;padding:28px 24px 48px}
+#detail{max-width:1100px;margin:0 auto;padding:28px 24px 48px}
 @media(max-width:600px){#detail{padding:20px 16px 40px}}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:22px}
 .top h2{font-size:clamp(32px,4.6vw,52px);line-height:1;margin:0;font-weight:700;letter-spacing:-.02em;margin-inline-end:auto}
@@ -131,9 +131,15 @@ header .acts{display:flex;gap:10px;align-items:center}
 #dStatus{display:flex;flex-wrap:wrap;gap:8px;margin:-6px 0 22px}
 #dStatus button{min-height:44px;font-size:15px;padding:8px 16px;background:var(--card);color:var(--ink)}
 #dStatus button[aria-pressed=true]{background:var(--c);color:var(--tile-ink);box-shadow:inset 0 0 0 2px var(--tile-ink)}
-.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
+#steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:18px}
+#steps button{justify-content:flex-start;padding:8px 18px 8px 8px;background:transparent;color:var(--mute);box-shadow:inset 0 0 0 1.5px var(--line)}
+#steps .num{background:var(--line);color:var(--ink)}
+#steps button[aria-current=step]{background:var(--ink);color:var(--bg);box-shadow:none}
+#steps button[aria-current=step] .num{background:var(--bg);color:var(--ink)}
+#steps button.done:not([aria-current=step]){color:var(--ink)}
+#steps button.done .num{background:var(--c-offer);color:var(--tile-ink)}
+@media(max-width:640px){#steps button{flex-direction:column;gap:4px;padding:8px 4px;border-radius:18px;font-size:13px;justify-content:center}}
 .stack{display:grid;gap:18px}
-@media(max-width:1000px){.split{grid-template-columns:minmax(0,1fr)}}
 #jd{min-height:240px;font-size:15px}
 details.more{margin-top:18px;border-top:1.5px solid var(--line);padding-top:14px}
 details.more summary{cursor:pointer;font-weight:600;font-size:17px;min-height:44px;display:flex;align-items:center;justify-content:space-between;list-style:none}
@@ -153,20 +159,16 @@ details.more[open] summary::after{content:"−"}
     <button id="btnDelete" class="ghost">Delete</button>
   </div>
   <div id="dStatus" role="group" aria-label="Status"></div>
-  <div class="split">
-    <div class="stack">
-      <div class="card">
-        <h3><span class="num">1</span>The job ad</h3>
+  <nav id="steps" aria-label="Steps"></nav>
+  <div class="stack">
+      <div class="card" data-step="1">
+        <h3>The job ad</h3>
         <label for="fUrl">Link to the posting</label>
         <input id="fUrl" type="url" placeholder="https://…" autocomplete="off">
         <div class="row" style="margin-top:8px"><a id="openUrl" href="#" target="_blank" rel="noopener" hidden>Open posting <svg width="16" height="16"><use href="#i-arrow"/></svg></a></div>
         <div style="margin-top:10px"><label for="jd">Paste the full text of the ad</label><textarea id="jd" placeholder="Copy everything from the job page and paste it here."></textarea></div>
         <div class="row">
           <button id="btnGo" class="pri big"><span class="ic"><svg width="22" height="22"><use href="#i-spark"/></svg></span>Read ad & write my letter</button>
-        </div>
-        <div class="row">
-          <button id="btnAnalyse" class="line">Only read the ad</button>
-          <button id="btnSearch" class="line">Find it online</button>
         </div>
         <div class="row"><span id="anState" class="state"></span></div>
         <div id="anOut"></div>
@@ -182,15 +184,8 @@ details.more[open] summary::after{content:"−"}
           </div>
         </details>
       </div>
-      <div class="card">
-        <h3>Notes</h3>
-        <textarea id="fNotes" rows="4" placeholder="Interview dates, people you spoke to, follow-ups…"></textarea>
-      </div>
-    </div>
-
-    <div class="stack">
-      <div class="card">
-        <h3><span class="num">2</span>Cover letter</h3>
+      <div class="card" data-step="2" hidden>
+        <h3>Cover letter</h3>
         <div class="grid2">
           <div><label for="lLang">Language</label><select id="lLang"><option value="en">English</option><option value="de">German</option></select></div>
           <div><label for="lDate">Letter date</label><input id="lDate" type="date"></div>
@@ -220,31 +215,67 @@ details.more[open] summary::after{content:"−"}
           <span id="pdfState" class="state"></span>
         </div>
       </div>
-      <div class="card mail">
-        <h3><span class="num">3</span>Send it</h3>
+      <div class="card" id="cvCard" data-step="3" hidden>
+        <h3>Tailored CV</h3>
+        <p class="note" style="margin-top:-8px">Claude rewords and reorders your bullets to match the ad, only where your CV backs it up. Employers, titles, dates and education stay as they are. Uses the letter’s language.</p>
+        <div class="row">
+          <button id="btnCv" class="blue">Tailor my CV</button>
+          <button id="btnCvAll" class="line" hidden>Accept all</button>
+          <button id="btnCvReset" class="line" hidden>Back to my original</button>
+        </div>
+        <div class="row"><span id="cvState" class="state"></span></div>
+        <div class="lwrap">
+          <div id="cvChanges"></div>
+          <div>
+            <div class="fitrow"><span class="fit" id="cvFit"></span></div>
+            <canvas id="cvPreview" class="a4" aria-label="A4 preview of the CV"></canvas>
+          </div>
+        </div>
+        <div class="row" style="margin-top:18px">
+          <button id="btnCvPdf" class="lime big"><span class="ic" style="background:var(--tile-ink);color:var(--c-offer)"><svg width="22" height="22"><use href="#i-arrow"/></svg></span>Export CV</button>
+          <span id="cvPdfState" class="state"></span>
+        </div>
+      </div>
+      <div class="card mail" data-step="4" hidden>
+        <h3>Send it</h3>
         <div><label for="eSubject">Subject</label><input id="eSubject" autocomplete="off"></div>
         <div style="margin-top:12px"><label for="eBody">Message</label><textarea id="eBody" rows="7"></textarea></div>
         <div class="row"><button id="btnCopy" class="pri">Copy subject and message</button><button id="btnApplied" class="line">Mark as applied</button></div>
         <div class="row"><span id="cpState" class="state"></span></div>
       </div>
-    </div>
+      <div id="stepNav" class="row" style="margin-top:0;justify-content:space-between" hidden><button id="btnPrev" class="line">Back</button><button id="btnNext" class="pri">Next</button></div>
+      <div class="card">
+        <h3>Notes</h3>
+        <textarea id="fNotes" rows="4" placeholder="Interview dates, people you spoke to, follow-ups…"></textarea>
+      </div>
   </div>
 </section>
 <style>
 .lwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:16px}
-@media(max-width:1250px){.lwrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.lwrap{grid-template-columns:minmax(0,1fr)}}
 #lText{font-size:15px;min-height:440px}
 .fitrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;min-height:44px}
 .fit{font-size:15px;font-weight:600;border-radius:999px;padding:8px 14px;background:var(--soft)}
 .fit:empty{display:none}
 .fit.bad{background:var(--bad);color:#fff}.fit.good{background:var(--c-offer);color:var(--tile-ink)}
-#preview{width:100%;aspect-ratio:595.28/841.89;background:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.10);display:block}
+#preview,.a4{width:100%;aspect-ratio:595.28/841.89;background:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.10);display:block}
 #changes ul{margin:14px 0 0;padding:14px 16px 14px 34px;background:var(--soft);border-radius:18px;font-size:15px}
 #changes li.warn{color:var(--bad);font-weight:500}
+#cvChanges{display:grid;gap:12px;align-content:start}
+.cvc{background:var(--soft);border-radius:18px;padding:14px 16px;font-size:15px}
+.cvc.rejected{opacity:.6}
+.cvc b{display:block;font-size:14px}
+.cvc .old{color:var(--mute);margin:8px 0}
+.cvc textarea{font-size:15px;min-height:96px}
+.cvc .note{font-size:14px;margin-top:8px}
+.cvc .row{margin-top:10px}
+.cvc button{min-height:44px;font-size:15px;padding:8px 16px}
+.cvc button[aria-pressed=true]{background:var(--c-offer);color:var(--tile-ink);box-shadow:none}
+.cvc.rejected button[aria-pressed=true]{background:var(--c-closed)}
+.cvc ol{margin:8px 0;padding-inline-start:22px}
 .card.mail{background:var(--c-applied);color:var(--tile-ink)}
 .card.mail label{color:rgba(0,0,0,.6)}
 .card.mail input,.card.mail textarea{background:#fff;color:#111;border-color:transparent}
-.card.mail .num{background:#111;color:var(--c-applied)}
 .card.mail button.pri{background:#111;color:#fff}
 .card.mail button.line{box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.3);color:#111}
 </style>
@@ -257,6 +288,7 @@ details.more[open] summary::after{content:"−"}
 #profile .card h3{font-size:20px}
 .check{display:flex;gap:12px;align-items:center;margin:0;color:var(--ink);font-size:16px;font-weight:500;min-height:44px;cursor:pointer}
 .check input{width:24px;height:24px;accent-color:var(--ink)}
+#pPhotoImg{height:96px;border-radius:12px}
 #pSigImg{height:56px;background:#fff;border-radius:12px;padding:6px}
 .card.access{background:var(--c-preparing);color:var(--tile-ink)}
 .card.access label{color:rgba(0,0,0,.65)}
@@ -280,12 +312,24 @@ details.more[open] summary::after{content:"−"}
         <div><label for="pCity">City</label><input id="pCity"></div>
         <div><label for="pEmail">Email</label><input id="pEmail" type="email"></div>
         <div><label for="pPhone">Phone</label><input id="pPhone" type="tel"></div>
+        <div><label for="pBirthDate">Date of birth (CV, optional)</label><input id="pBirthDate" placeholder="31.12.2000"></div>
+        <div><label for="pBirthPlace">Place of birth (CV, optional)</label><input id="pBirthPlace"></div>
       </div>
     </div>
     <div class="card">
       <h3>CV facts</h3>
       <p class="note" style="margin-top:-8px">The only facts Claude may use about you. Paste your CV as text; one language is enough.</p>
       <div class="grid2"><div><label for="pCvEn">English</label><textarea id="pCvEn"></textarea></div><div><label for="pCvDe">German</label><textarea id="pCvDe"></textarea></div></div>
+    </div>
+    <div class="card">
+      <h3>CV to export</h3>
+      <p class="note" style="margin-top:-8px">The CV as it should look on the page. Leave a language empty to use the CV facts above. Sections: ABOUT ME, PROFESSIONAL EXPERIENCE, EDUCATION, SKILLS, LANGUAGES. Each job starts with “Sep 2024 – Jan 2025: Job title at Company”, then lines starting with “- ”. Text after “|” in a title is printed lighter.</p>
+      <div class="grid2"><div><label for="pCvdocEn">English</label><textarea id="pCvdocEn"></textarea><div class="note" id="cvInfoEn"></div></div><div><label for="pCvdocDe">German</label><textarea id="pCvdocDe"></textarea><div class="note" id="cvInfoDe"></div></div></div>
+      <div class="row">
+        <button class="line file" type="button">Upload photo<input id="pPhotoFile" type="file" accept="image/jpeg,image/png" aria-label="Upload CV photo"></button>
+        <img id="pPhotoImg" alt="Your CV photo" hidden>
+        <button id="btnPhotoRemove" class="ghost" hidden>Remove</button>
+      </div>
     </div>
     <div class="card">
       <h3>Base letter</h3>
@@ -313,6 +357,7 @@ details.more[open] summary::after{content:"−"}
 <script src="config.js"></script>
 <script src="profile.js"></script>
 <script src="letter.js"></script>
+<script src="cv.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/fontkit.umd.min.js"></script>
 <script src="app.js"></script>
