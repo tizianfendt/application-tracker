@@ -195,23 +195,30 @@ function scoreOf(j) {
   const next = all.filter(i => i.gain > 0).sort((a, b) => (a.el === 'facts') - (b.el === 'facts') || b.gain - a.gain)[0];
   return { total, groups, next, absent, color: total >= 75 ? 'var(--c-offer)' : total >= 50 ? 'var(--c-applied)' : 'var(--c-interview)', word: total >= 75 ? 'Strong application' : total >= 50 ? 'Good, with room to improve' : 'Plenty to improve' };
 }
-let scoreOpen = matchMedia('(min-width:761px)').matches, factFor = null, scoreHtml = '';
+const OPEN = 'app-tracker-score-open';
+let factFor = null, scoreHtml = '', scoreOpen = new Set(); // names of the opened groups
+try { scoreOpen = new Set(JSON.parse(localStorage.getItem(OPEN) || '[]')); } catch {}
 function renderScore() {
   const j = J(), o = $('score'); if (!j) return;
   const s = scoreOf(j); let h;
-  if (!s) h = `<div class="ring" style="--p:0;--sc:var(--line)"><b>–</b></div><div><h3>No score yet</h3><div class="note">${j.analysis ? 'Read the ad again to compare it with your CV.' : 'Paste the job ad and read it to see how well you match and what to improve.'}</div></div>`;
+  const head = (p, color, text, word) => `<div class="shead"><span class="ring" style="--p:${p};--sc:${color}" role="img" aria-label="${p === 0 && text === '–' ? 'No score' : `Score ${text} of 100`}"><b>${text}</b></span><strong>${word}</strong></div>`;
+  if (!s) h = head(0, 'var(--line)', '–', 'No score yet') + `<div class="note">${j.analysis ? 'Read the ad again to compare it with your CV.' : 'Paste the job ad and read it to see how well you match and what to improve.'}</div>`;
   else {
     const n = s.next;
     if (factFor && (factFor.id !== j.id || !s.absent.some(k => k.term === factFor.term))) factFor = null;
-    const li = i => `<li class="${i.warn ? 'warn' : i.got >= 1 ? 'ok' : i.got > 0 ? 'part' : ''}"><button type="button" data-step-go="${i.step}" data-el="${i.el}"${i.tip && i.got < 1 ? ` title="${esc(i.tip)}"` : ''}><span class="dot" aria-hidden="true">${i.warn ? '!' : i.got >= 1 ? '✓' : ''}</span><span>${esc(i.label)}</span>${i.gain ? `<em>+${i.gain}</em>` : ''}</button></li>`;
-    h = `<div class="ring" style="--p:${s.total};--sc:${s.color}" role="img" aria-label="Score ${s.total} of 100"><b>${s.total}</b></div>
-<div><h3>${s.word}</h3><div class="note">How well this application matches the ad. Not a prediction of getting the job.</div>${n ? `<button type="button" class="next lime" data-step-go="${n.step}" data-el="${n.el}">Next: ${esc(n.tip)} (up to +${n.gain})</button>` : ''}</div>
-<details${scoreOpen ? ' open' : ''}><summary>All checkpoints</summary><div class="cps">${s.groups.map(g => `<div><h4><span>${g.name}</span><span>${g.pct}%</span></h4><div class="kwbar"><i style="width:${g.pct}%"></i></div><ul>${g.items.map(li).join('')}</ul>${g.name === 'Your profile' && s.absent.length ? `<div class="kwg" id="facts"><span>Not in your CV. Have you done this? Tap to add it, only if true.</span><ul>${s.absent.map(k => `<li><button type="button" data-fact="${esc(k.term)}">+ ${esc(k.term)}</button></li>`).join('')}</ul>${factFor ? `<div class="factrow"><input id="factText" aria-label="Your experience with ${esc(factFor.term)}" placeholder="Where and how: ${esc(factFor.term)}"><button type="button" class="pri" data-fact-save="1">Save</button></div>` : ''}</div>` : ''}</div>`).join('')}</div></details>`;
+    const todo = g => { const k = g.items.filter(i => i.warn || i.got < 1).length; return k ? `${k} to do` : 'Done'; };
+    const li = i => `<li class="${i.warn ? 'warn' : i.got >= 1 ? 'ok' : i.got > 0 ? 'part' : ''}"><button type="button" data-step-go="${i.step}" data-el="${i.el}"><span class="dot" aria-hidden="true">${i.warn ? '!' : i.got >= 1 ? '✓' : ''}</span><span>${esc(i.label)}${i.tip && i.got < 1 ? `<small>${esc(i.tip)}</small>` : ''}</span>${i.gain ? `<em>+${i.gain}</em>` : ''}</button></li>`;
+    h = head(s.total, s.color, s.total, s.word) + `${n ? `<button type="button" class="next lime" data-step-go="${n.step}" data-el="${n.el}">Next: ${esc(n.tip)} (up to +${n.gain})</button>` : ''}
+<div class="cps">${s.groups.map(g => `<details data-group="${g.name}"${scoreOpen.has(g.name) ? ' open' : ''}><summary><div><span>${g.name}</span><span>${todo(g)}</span></div><div class="kwbar"><i style="width:${g.pct}%"></i></div></summary><ul>${g.items.map(li).join('')}</ul>${g.name === 'Your profile' && s.absent.length ? `<div class="kwg" id="facts"><span>Not in your CV. Have you done this? Tap to add it, only if true.</span><ul>${s.absent.map(k => `<li><button type="button" data-fact="${esc(k.term)}">+ ${esc(k.term)}</button></li>`).join('')}</ul>${factFor ? `<div class="factrow"><input id="factText" aria-label="Your experience with ${esc(factFor.term)}" placeholder="Where and how: ${esc(factFor.term)}"><button type="button" class="pri" data-fact-save="1">Save</button></div>` : ''}</div>` : ''}</details>`).join('')}</div><div class="note">How well this application matches the ad. Not a prediction of getting the job.</div>`;
   }
   // unchanged output is left alone, so typing and open sections are not disturbed
   if (h !== scoreHtml) { scoreHtml = h; o.innerHTML = h; }
 }
-$('score').addEventListener('toggle', e => { scoreOpen = e.target.open; }, true);
+$('score').addEventListener('toggle', e => {
+  const g = e.target.dataset.group; if (!g) return;
+  if (e.target.open) scoreOpen.add(g); else scoreOpen.delete(g);
+  try { localStorage.setItem(OPEN, JSON.stringify([...scoreOpen])); } catch {}
+}, true);
 $('score').addEventListener('click', e => {
   const j = J(), b = e.target.closest('button'); if (!b) return;
   if (b.dataset.fact) { factFor = { id: j.id, term: b.dataset.fact }; renderScore(); $('factText')?.focus(); return; }
@@ -219,7 +226,7 @@ $('score').addEventListener('click', e => {
     const text = $('factText').value.trim().replace(/\s+/g, ' '); if (!text) { $('factText').focus(); return; }
     addFact(j, factFor.term, text); factFor = null; touch(j); renderKeywords(); renderCv(); return;
   }
-  const n = +b.dataset.stepGo; if (n) goStep(n); else { scoreOpen = true; const d = $('score').querySelector('details'); if (d) d.open = true; }
+  const n = +b.dataset.stepGo; if (n) goStep(n); else { scoreOpen.add('Your profile'); renderScore(); }
   const t = $(b.dataset.el); if (!t || t.hidden) return;
   t.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   if (/^(BUTTON|INPUT)$/.test(t.tagName)) t.focus({ preventScroll: true });
@@ -429,10 +436,21 @@ function splitLetter(text) {
 const joinLetter = (sal, paras) => [sal, ...paras].join('\n\n');
 function letterObj() { const j = J(); const { salutation, paragraphs } = splitLetter($('lText').value); return { lang: $('lLang').value, date: $('lDate').value || today(), salutation, paragraphs }; }
 
+// {title, why}: a short line with the reason behind a tap. Older saved notes are one long
+// sentence, so their title is cut at a word and the full sentence becomes the reason.
+function noteItem(x) {
+  const title = String((typeof x === 'object' ? x?.title : x) || '').replace(/\s+/g, ' ').trim(), why = String((typeof x === 'object' && x?.why) || '').trim();
+  if (why || title.length <= 52) return { title, why };
+  return { title: title.slice(0, 49).replace(/\s+\S*$/, '').replace(/[\s,.;:(–-]+$/, '') + '…', why: title };
+}
 function renderChanges() {
   const c = J().changes; const o = $('changes');
-  if (!c || !(c.changes?.length || c.warnings?.length)) { o.innerHTML = ''; return; }
-  o.innerHTML = `<ul>${(c.changes || []).map(x => `<li>${esc(x)}</li>`).join('')}${(c.warnings || []).map(x => `<li class="warn">${esc(x)}</li>`).join('')}</ul>`;
+  const group = (head, list, cls, mark) => {
+    const items = (list || []).map(noteItem).filter(i => i.title); if (!items.length) return '';
+    const line = i => `<span class="dot" aria-hidden="true">${mark}</span><span>${esc(i.title)}</span>`;
+    return `<div class="notes ${cls}"><h4>${head} <span>${items.length}</span></h4>${items.map(i => i.why ? `<details><summary>${line(i)}</summary><p>${esc(i.why)}</p></details>` : `<div class="line1">${line(i)}</div>`).join('')}</div>`;
+  };
+  o.innerHTML = c ? group('What Claude changed', c.changes, '', '✓') + group('Asked for, but not in your CV', c.warnings, 'warn', '!') : '';
 }
 function pushHistory(j) {
   if (!j.letter.text) return;
@@ -499,7 +517,7 @@ async function runLetter(prompt, btn, label) {
     j.letter.text = joinLetter(String(r.salutation || ''), r.paragraphs.map(String));
     j.letter.exported = false;
     if (r.email?.subject || r.email?.body) { j.email = { subject: String(r.email.subject || ''), body: String(r.email.body || '') }; $('eSubject').value = j.email.subject; $('eBody').value = j.email.body; }
-    if (r.changes || r.warnings) j.changes = { changes: (r.changes || []).map(String), warnings: (r.warnings || []).map(String) };
+    if (r.changes || r.warnings) j.changes = { changes: (r.changes || []).map(noteItem), warnings: r.warnings ? r.warnings.map(noteItem) : j.changes?.warnings || [] };
     $('lText').value = j.letter.text; touch(j); renderChanges();
     const lay = await drawPreview();
     if (lay && lay.overflowLines > 0) { $('wrState').textContent = 'Shortening to fit one page…'; await shorten(lay.overflowLines, true); }
@@ -527,7 +545,7 @@ ${RULES(lang).replace('WORDS', budget(lang) - 10)}
 Also write a short email to send with the attached cover letter and CV (same language, 4–6 sentences, mention the role, sign with the candidate's name, no placeholders).
 
 Return JSON only:
-{"salutation": string, "paragraphs": [string], "email": {"subject": string, "body": string}, "changes": [3–5 short bullets in English saying what you tailored and why], "warnings": [short bullets in English naming important requirements from the posting that the CV does not show — empty if none]}`;
+{"salutation": string, "paragraphs": [string], "email": {"subject": string, "body": string}, "changes": [3–5 objects {"title": string (at most 6 words, plain English, no full sentence), "why": string (one short sentence in English: what you tailored and the reason)}], "warnings": [important requirements from the posting that the CV does not show, empty if none; objects {"title": string (at most 6 words, plain English, no full sentence), "why": string (one short sentence in English: what the posting asks, and that the letter does not claim it)}]}`;
   return runLetter(prompt, $('btnWrite'), 'Writing…');
 }
 $('btnAsk').onclick = () => {
@@ -551,7 +569,7 @@ THEIR REQUEST: ${req}
 
 ${RULES(lang).replace('WORDS', budget(lang) - 10)}
 
-Return JSON only: {"salutation": string, "paragraphs": [string], "changes": [1–3 short bullets in English on what you changed]}`;
+Return JSON only: {"salutation": string, "paragraphs": [string], "changes": [1–3 objects {"title": string (at most 6 words, plain English, no full sentence), "why": string (one short sentence in English: what you changed and why)}]}`;
   return runLetter(prompt, btn, label);
 }
 async function shorten(lines, auto) {
