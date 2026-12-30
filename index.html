@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Application tracker</title>
 <meta name="description" content="A job application tracker: a board of applications by status, with Claude-tailored cover letters and CVs in English or German, an A4 preview and PDF export. Everything is saved in your own browser.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
 <style>
@@ -457,6 +460,10 @@ details.more[open] summary::after{content:"−"}
       <div class="row"><button id="btnBackup" class="pri">Download backup</button><button class="line file" type="button">Restore from backup<input id="fRestore" type="file" accept="application/json,.json" aria-label="Restore from backup"></button></div>
     </div>
     <div class="card">
+      <h3>Little surprises</h3>
+      <label class="check"><input id="pEggs" type="checkbox"> Show jokes, animations and the mini game now and then</label>
+    </div>
+    <div class="card">
       <h3>Log out</h3>
       <p class="note" style="margin-top:-8px">Asks for the passcode again in this browser. Your applications and details stay saved here.</p>
       <button id="btnLogout" class="line">Log out</button>
@@ -471,6 +478,8 @@ details.more[open] summary::after{content:"−"}
 <script src="cv.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/fontkit.umd.min.js"></script>
+<script src="eggs.js"></script>
+<script src="game.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

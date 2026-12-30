@@ -39,6 +39,13 @@ function lock() {
   document.documentElement.classList.add('locked'); $('pPass').value = ''; $('pPass').focus();
 }
 
+if (window.Eggs) { Eggs.toast = toast; $('pEggs').checked = Eggs.enabled(); $('pEggs').onchange = () => Eggs.enable($('pEggs').checked); }
+// The mini game names the current employer: the newest job in the saved CV, if it is still running.
+if (window.JobHunt) JobHunt.employer = () => {
+  const e = CV.parse(cvText('en') || cvText('de')).experience[0];
+  return /(today|present|now|heute)$/i.test(e?.date || '') ? e.title.split(/\s(?:at|bei)\s/i).pop().split(/[|(,]/)[0].trim() : '';
+};
+
 function initStorage() {
   const s = lsRead(); state.jobs = s.jobs || {}; state.profile = s.profile || null; state.loaded = true;
 }
@@ -109,6 +116,7 @@ $('board').addEventListener('drop', e => {
   setStatus(j, c.dataset.status); renderBoard();
 });
 function setStatus(j, s) {
+  if (j.status !== s) window.Eggs?.status(s);
   j.status = s;
   if (s === 'applied' && !j.applied) j.applied = today();
   touch(j);
@@ -225,6 +233,8 @@ function renderScore() {
   }
   // unchanged output is left alone, so typing and open sections are not disturbed
   if (h !== scoreHtml) { scoreHtml = h; o.innerHTML = h; }
+  // celebrated once per application, when it first gets there
+  if (s && s.total >= 75 && !j.cheered) { j.cheered = true; save(); window.Eggs?.score(o.querySelector('.ring')); }
 }
 $('score').addEventListener('toggle', e => {
   const g = e.target.dataset.group; if (!g) return;
@@ -521,7 +531,7 @@ const RULES = lang => `RULES
 - LENGTH IS STRICT: the letter must fit one A4 page. Body (all paragraphs) at most WORDS words, 6–7 paragraphs.`;
 
 async function runLetter(prompt, btn, label) {
-  const j = J(); busy(btn, true, label); $('wrState').textContent = 'Claude is writing — about 20 seconds.';
+  const j = J(); busy(btn, true, label); $('wrState').textContent = 'Claude is writing — about 20 seconds.'; window.Eggs?.wait($('wrState'));
   try {
     const s = await getSample();
     const r = await s.json(prompt, { modelTier: 'complex' });
@@ -784,7 +794,7 @@ $('btnCv').onclick = async () => {
   const j = J(), lang = cvLang(), base = cvText(lang), doc = CV.parse(base), p = profile();
   if (!(j.jd || '').trim()) { say('cvState', 'Paste the job ad first.', true); return; }
   if (!doc.experience.length) { say('cvState', `Add your ${lang === 'de' ? 'German' : 'English'} CV under “Your details” first.`, true); return; }
-  const btn = $('btnCv'); busy(btn, true, 'Tailoring…'); $('cvState').textContent = 'Claude is comparing your CV with the ad. This can take a minute.';
+  const btn = $('btnCv'); busy(btn, true, 'Tailoring…'); $('cvState').textContent = 'Claude is comparing your CV with the ad. This can take a minute.'; window.Eggs?.wait($('cvState'));
   try {
     const r = await ask(`You tailor a candidate's CV to one job. Honesty comes first: the candidate must be able to defend every word in an interview.
 
@@ -865,7 +875,7 @@ $('passForm').addEventListener('submit', async e => {
   try {
     let r; try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Passcode': pass }, body: '{"action":"start"}' }); }
     catch { toast('Could not check the passcode. Are you online?', true); return; }
-    if (r.status === 401) { toast('Wrong passcode. Please try again.', true); $('pPass').select(); return; }
+    if (r.status === 401) { toast('Wrong passcode. ' + (window.Eggs?.wrongPass($('passForm')) || 'Please try again.'), true); $('pPass').select(); return; }
     const body = await r.json().catch(() => null);
     // a proxy without this feature answers "bad_request", but only after accepting the passcode
     if (!r.ok && body?.error?.code !== 'bad_request') { toast(body?.error?.message || 'Could not check the passcode. Please try again.', true); return; }
