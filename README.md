@@ -14,11 +14,10 @@ Everything you enter stays in your own browser (localStorage). Use "Download bac
 
 ## Using it
 
-1. Open the site and go to **Your details**.
+1. Open the site and enter the **passcode** you were given. The browser remembers it until you log out. Then go to **Your details**.
 2. Fill in your name and contact details, your CV facts, and a base cover letter (optional, but letters sound more like you with one). Upload a signature PNG if you like.
 3. Under **CV to export**, paste the CV as it should appear on the page (or leave it empty to use the CV facts) and upload a photo if you want one.
-4. Enter the **passcode** you were given.
-5. Add a job and follow the four steps: paste the ad and click **Read ad & write my letter**, check the letter, click **Tailor my CV**, then send. With only a link, the same button looks for the ad online first.
+4. Add a job and follow the four steps: paste the ad and click **Read ad & write my letter**, check the letter, click **Tailor my CV**, then send. With only a link, the same button looks for the ad online first.
 
 ## How Claude is reached
 

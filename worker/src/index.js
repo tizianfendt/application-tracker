@@ -42,7 +42,7 @@ export default {
     if (request.method !== "POST") return reply({ error: { code: "method", message: "POST only." } }, 405, headers);
     if (origin !== env.ALLOWED_ORIGIN) return reply({ error: { code: "origin", message: "Not allowed from this site." } }, 403, headers);
     if (!env.PASSCODE || !same(request.headers.get("X-Passcode") || "", env.PASSCODE))
-      return reply({ error: { code: "passcode", message: "Wrong passcode — check it under “Your details”." } }, 401, headers);
+      return reply({ error: { code: "passcode", message: "Wrong passcode." } }, 401, headers);
 
     let input;
     try { input = await request.json(); } catch { return reply({ error: { code: "bad_request", message: "Invalid request." } }, 400, headers); }

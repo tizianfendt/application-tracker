@@ -56,6 +56,15 @@ label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px;font-weight:
 #toast.err{background:var(--c-interview)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>
+// Before the first paint: show the login unless this browser already has a passcode.
+// Local previews skip it, because the proxy only answers the live site; add ?login to see it there.
+{
+  let pass = ''; try { pass = localStorage.getItem('app-tracker-passcode'); } catch {}
+  const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !new URLSearchParams(location.search).has('login');
+  if (!pass && !local) document.documentElement.classList.add('locked');
+}
+</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -65,6 +74,29 @@ label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px;font-weight:
   <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M8 7h9v9"/></symbol>
 </svg>
+
+<style>
+html.locked body>:not(#login,#toast){display:none!important}
+html:not(.locked) #login{display:none}
+#login{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
+#passForm{width:min(460px,100%);background:var(--c-preparing);color:var(--tile-ink);border-radius:36px;padding:clamp(24px,7vw,40px)}
+#passForm .ic{width:64px;height:64px;border-radius:50%;background:#111;color:var(--c-offer);display:grid;place-items:center}
+#passForm h1{font-size:clamp(38px,10vw,52px);line-height:1;letter-spacing:-.02em;margin:28px 0 12px}
+#passForm p{margin:0 0 24px;color:rgba(0,0,0,.7)}
+#passForm label{color:rgba(0,0,0,.7)}
+#passForm input{background:#fff;color:#111;border-color:transparent;min-height:60px;border-radius:20px;padding-inline:18px}
+#passForm button{width:100%;margin-top:12px;min-height:60px;font-size:18px;background:#111;color:#fff}
+</style>
+<main id="login">
+  <form id="passForm">
+    <span class="ic"><svg width="30" height="30" aria-hidden="true"><use href="#i-spark"/></svg></span>
+    <h1>Your job hunt</h1>
+    <p>Enter your passcode to start. This browser remembers it, so you only do this once.</p>
+    <label for="pPass">Passcode</label>
+    <input id="pPass" type="password" autocomplete="current-password" autofocus>
+    <button id="btnPass">Enter</button>
+  </form>
+</main>
 
 <style>
 header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 20px;padding-top:36px;padding-bottom:20px}
@@ -369,23 +401,14 @@ details.more[open] summary::after{content:"−"}
 #profile .card h3{font-size:20px}
 .check{display:flex;gap:12px;align-items:center;margin:0;color:var(--ink);font-size:16px;font-weight:500;min-height:44px;cursor:pointer}
 .check input{width:24px;height:24px;accent-color:var(--ink)}
-.passrow{display:flex;gap:10px;max-width:480px}.passrow input{flex:1}
-.card.access button.pri{background:#111;color:#fff}
 #pPhotoImg{height:96px;border-radius:12px}
 #pSigImg{height:56px;background:#fff;border-radius:12px;padding:6px}
-.card.access{background:var(--c-preparing);color:var(--tile-ink)}
-.card.access label{color:rgba(0,0,0,.65)}
-.card.access input{background:#fff;color:#111;border-color:transparent}
 .file{position:relative;overflow:hidden}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 </style>
 <section id="profile" hidden>
   <div class="top"><button id="btnBack2" class="round" aria-label="Back to board"><svg width="24" height="24"><use href="#i-back"/></svg></button><h2>Your details<small>Saved in this browser only</small></h2></div>
   <div class="stack">
-    <div class="card access">
-      <h3>Access to Claude</h3>
-      <form id="passForm"><label for="pPass">Passcode from the person who shared this tool</label><div class="passrow"><input id="pPass" type="password" autocomplete="off"><button id="btnPass" class="pri">Enter</button></div></form>
-    </div>
     <div class="card">
       <h3>About you</h3>
       <div class="grid3">
@@ -432,6 +455,11 @@ details.more[open] summary::after{content:"−"}
       <h3>Backup</h3>
       <p class="note" style="margin-top:-8px">Everything lives in this browser. Download a backup now and then, or to move to another computer.</p>
       <div class="row"><button id="btnBackup" class="pri">Download backup</button><button class="line file" type="button">Restore from backup<input id="fRestore" type="file" accept="application/json,.json" aria-label="Restore from backup"></button></div>
+    </div>
+    <div class="card">
+      <h3>Log out</h3>
+      <p class="note" style="margin-top:-8px">Asks for the passcode again in this browser. Your applications and details stay saved here.</p>
+      <button id="btnLogout" class="line">Log out</button>
     </div>
     <div class="row"><span id="pState" class="state"></span></div>
   </div>

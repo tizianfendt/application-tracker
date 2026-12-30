@@ -33,6 +33,12 @@ function toast(msg, err) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), err ? 7000 : 4000);
 }
 
+// The login only keeps the tool out of sight. What protects data is the proxy, which checks the passcode on every request.
+function lock() {
+  try { localStorage.removeItem(PASS); } catch {}
+  document.documentElement.classList.add('locked'); $('pPass').value = ''; $('pPass').focus();
+}
+
 function initStorage() {
   const s = lsRead(); state.jobs = s.jobs || {}; state.profile = s.profile || null; state.loaded = true;
 }
@@ -59,9 +65,9 @@ function renderStats() {
 }
 $('upnext').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) openJob(b.dataset.id); });
 function renderSetup() {
-  const p = profile(); let pass = ''; try { pass = localStorage.getItem(PASS) || ''; } catch {}
-  const steps = [['Your name', !!p.name.trim()], ['CV facts', !!(p.cv_en || p.cv_de).trim()], ['Passcode', !!pass], ['Base letter (optional)', !!(p.base_en || p.base_de).trim()]];
-  const done = steps.slice(0, 3).every(s => s[1]);
+  const p = profile();
+  const steps = [['Your name', !!p.name.trim()], ['CV facts', !!(p.cv_en || p.cv_de).trim()], ['Base letter (optional)', !!(p.base_en || p.base_de).trim()]];
+  const done = steps.slice(0, 2).every(s => s[1]);
   $('setup').hidden = done;
   if (!done) $('setup').innerHTML = `<div><h2>Set up in two minutes</h2><div style="opacity:.75">Claude needs a few things before it can write your letters.</div><ul>${steps.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}">${ok ? '✓ ' : ''}${esc(l)}</li>`).join('')}</ul></div><button data-setup="1">Add your details</button>`;
 }
@@ -287,11 +293,12 @@ async function ask(prompt, { modelTier = 'default', webSearch = false } = {}) {
   const url = window.TRACKER_CONFIG?.proxyUrl;
   if (!url) throw { message: 'Claude is not set up for this site yet (no proxy address in config.js).' };
   let pass = ''; try { pass = localStorage.getItem(PASS) || ''; } catch {}
-  if (!pass) throw { code: 'passcode', message: 'Enter your passcode under “Your details” first.' };
+  if (!pass) { lock(); throw { code: 'passcode', message: 'Please log in again.' }; }
   let r;
   try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Passcode': pass }, body: JSON.stringify({ prompt, tier: modelTier, webSearch }) }); }
   catch { throw { message: 'Could not reach Claude — check your internet connection.' }; }
   let body = null; try { body = await r.json(); } catch {}
+  if (r.status === 401) { lock(); toast('The passcode has changed. Please enter the new one.', true); throw { code: 'passcode', message: 'Please log in again, then retry.' }; }
   if (!r.ok) throw { code: body?.error?.code, message: body?.error?.message || 'Claude error ' + r.status + ' — try again.' };
   return parseJson(body?.text);
 }
@@ -838,7 +845,6 @@ const PF = { pName: 'name', pStreet: 'street', pPost: 'postcode', pCity: 'city',
 function fillProfile() {
   const p = profile(); for (const [el, k] of Object.entries(PF)) $(el).value = p[k] || '';
   $('pSig').checked = !!p.signature; $('pState').textContent = '';
-  try { $('pPass').value = localStorage.getItem(PASS) || ''; } catch {}
   showSig(); showPhoto(); cvInfo();
 }
 function showSig() { const d = profile().signatureData; $('pSigImg').hidden = $('btnSigRemove').hidden = !d; if (d) $('pSigImg').src = d; else $('pSigImg').removeAttribute('src'); }
@@ -858,22 +864,24 @@ $('passForm').addEventListener('submit', async e => {
   busy(btn, true, 'Checking…');
   try {
     let r; try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Passcode': pass }, body: '{"action":"start"}' }); }
-    catch { if (keep()) toast('Saved, but it could not be checked. Are you online?', true); return; }
+    catch { toast('Could not check the passcode. Are you online?', true); return; }
     if (r.status === 401) { toast('Wrong passcode. Please try again.', true); $('pPass').select(); return; }
     const body = await r.json().catch(() => null);
     // a proxy without this feature answers "bad_request", but only after accepting the passcode
     if (!r.ok && body?.error?.code !== 'bad_request') { toast(body?.error?.message || 'Could not check the passcode. Please try again.', true); return; }
     if (!keep()) return;
     const start = body?.profile, mine = profile();
+    document.documentElement.classList.remove('locked'); $('pPass').value = '';
     if (start && START_KEYS.every(k => !String(mine[k] || '').trim())) {
       for (const k of START_KEYS) if (typeof start[k] === 'string') mine[k] = start[k];
       mine.signature = !!mine.signatureData;
-      state.profile = mine; lsWrite(); fillProfile(); toast('Passcode correct. Your details are filled in.');
+      state.profile = mine; lsWrite(); fillProfile(); toast('Welcome! Your details are filled in.');
     } else if (start?.signatureData && !mine.signatureData && mine.name.trim() === start.name) {
       // same person, set up before the signature was part of the starting details
       state.profile = { ...mine, signatureData: start.signatureData, signature: true };
-      lsWrite(); fillProfile(); toast('Passcode correct. Your signature was added.');
-    } else toast('Passcode correct. You’re ready to go.');
+      lsWrite(); fillProfile(); toast('Welcome back! Your signature was added.');
+    } else toast('Welcome!');
+    route();
   } finally { busy(btn, false); }
 });
 $('pSigFile').addEventListener('change', () => {
@@ -908,6 +916,7 @@ function cvInfo() {
     $(el).textContent = !t.trim() ? '' : `Recognised: ${d.experience.length} jobs, ${d.education.length} education, ${d.languages.length} languages${d.skills.length ? `, ${d.skills.length} skills` : ''}${d.about ? ', about me' : ''}.${d.unknown.length ? ' Not printed: ' + d.unknown.join(', ') + '.' : ''}`;
   }
 }
+$('btnLogout').onclick = lock;
 $('btnBackup').onclick = () => {
   const data = JSON.stringify({ app: 'application-tracker', version: 1, saved: new Date().toISOString(), jobs: state.jobs, profile: state.profile }, null, 2);
   downloadBlob(new Blob([data], { type: 'application/json' }), `application-tracker-backup-${today()}.json`);
