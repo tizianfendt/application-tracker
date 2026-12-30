@@ -34,6 +34,24 @@ function same(a, b) {
   return diff === 0;
 }
 
+const MAX_PLAYERS = 20;
+async function scoreboard(kv, input) {
+  const { keys } = await kv.list({ prefix: "score:" });
+  const scores = new Map(keys.map(k => [k.name, k.metadata]).filter(([, m]) => m));
+  const name = String(input.name || "").replace(/\s+/g, " ").trim().slice(0, 20).trim(), score = input.score;
+  if (name && Number.isInteger(score) && score > 0 && score < 10000) {
+    const key = "score:" + name.toLowerCase();
+    // read the entry itself: the listing can lag behind by up to a minute
+    const old = (await kv.getWithMetadata(key)).metadata || scores.get(key);
+    if (old && old.score >= score) scores.set(key, old);
+    else if (old || scores.size < MAX_PLAYERS) {
+      const metadata = { name, score, at: Date.now() };
+      await kv.put(key, "", { metadata }); scores.set(key, metadata);
+    }
+  }
+  return [...scores.values()].sort((a, b) => b.score - a.score || a.at - b.at);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin");
@@ -51,6 +69,12 @@ export default {
       let profile = null;
       try { profile = (await env.DEFAULTS?.get("profile", "json")) ?? null; } catch (error) { console.error("defaults", error); }
       return reply({ ok: true, profile }, 200, { ...headers, "Cache-Control": "no-store" });
+    }
+    // Mini game scoreboard: best score per player name. With name and score it saves first, then lists.
+    if (input?.action === "scores") {
+      if (!env.DEFAULTS) return reply({ scores: [] }, 200, headers);
+      try { return reply({ scores: await scoreboard(env.DEFAULTS, input) }, 200, { ...headers, "Cache-Control": "no-store" }); }
+      catch (error) { console.error("scores", error); return reply({ error: { code: "scores", message: "The scoreboard is not available right now." } }, 503, headers); }
     }
     const prompt = String(input?.prompt || "");
     if (!prompt || prompt.length > MAX_PROMPT_CHARS) return reply({ error: { code: "bad_request", message: "The request is empty or too long." } }, 400, headers);

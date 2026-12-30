@@ -6,6 +6,7 @@
   const BLING = ['box', 'box', 'bangle', 'bangle', '💍', '⌚️', '🐆'];
   const OUCH = ['Too shiny!', 'Not again!', 'Bling!', 'Ugh, sparkles!'];
   const VERDICTS = [[0, 'Warming up. Your wallet believes in you.'], [5, 'Nice hunting! That’s a raise already.'], [12, 'Wow. You negotiate like a pro.'], [25, 'Legendary. Put this on your CV. (Don’t.)']];
+  const NAME = 'app-tracker-hunt-name', escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const store = (s, k, v) => { try { return v === undefined ? s().getItem(k) : s().setItem(k, v); } catch { return null; } };
   const local = () => localStorage, session = () => sessionStorage;
@@ -23,9 +24,20 @@
 #hunt .rules{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;font-size:15px;font-weight:500}
 #hunt .rules li{border-radius:14px;padding:8px 12px;background:var(--c-offer);color:var(--tile-ink)}
 #hunt .rules li+li{background:var(--c-interview)}
+#hunt{max-height:calc(100dvh - 32px);overflow-y:auto}
+#hunt.done .rules{display:none}
+#hunt .board{list-style:none;margin:12px 0 0;padding:0;font-size:15px;font-weight:500}
+#hunt .board li{display:flex;gap:10px;padding:7px 12px;border-radius:12px}
+#hunt .board li.me{background:color-mix(in srgb,var(--bg) 14%,transparent);font-weight:700}
+#hunt .board li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-inline-end:auto}
+#hunt form{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#hunt form label{flex-basis:100%;margin:0;color:inherit}
+#hunt form input{flex:1 1 140px;min-height:44px;padding:8px 14px;background:var(--bg);color:var(--ink)}
+#hunt button.link{background:none;box-shadow:none;color:inherit;opacity:.7;padding:0 12px;font-size:13px;font-weight:500;text-decoration:underline}
 #hunt .acts{display:flex;gap:8px;margin-top:14px}
 #hunt canvas{display:block;width:100%;aspect-ratio:${W}/${H};margin-top:12px;border-radius:18px;background:#6f9dff;touch-action:none;cursor:pointer}
-@media(max-width:1000px){#hunt{bottom:104px}}
+@media(max-width:1000px){#hunt{bottom:104px;max-height:calc(100dvh - 120px)}}
+@media(max-height:760px){#hunt.done canvas{display:none}}
 @media(prefers-reduced-motion:reduce){#hunt{transition:none}}`;
   document.head.append(css);
   const box = document.createElement('section'); box.id = 'hunt'; box.setAttribute('aria-label', 'Mini game: Job Hunt');
@@ -48,15 +60,40 @@
   const name = () => { box.querySelector('.rules span').textContent = boss() ? `everything ${boss()}` : 'everything shiny'; };
   let g = null, raf = 0, rounds = 0, back = null;
   const best = () => +store(local, BEST) || 0;
+  // ---------- scoreboard ----------
+  const player = () => store(local, NAME) || '', same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const fetchScores = entry => Promise.resolve(window.JobHunt.scores?.(entry) ?? null).catch(() => null);
+  function tease(list) {
+    const me = player(), mine = list.find(s => same(s.name, me)), rival = list.find(s => !same(s.name, me)); if (!rival) return '';
+    if (!mine) return `${rival.name} has collected ${rival.score}. Can you beat that?`;
+    const d = rival.score - mine.score;
+    return d > 0 ? `${rival.name} is ${d} ahead of you. Going to let that slide?` : d < 0 ? `You’re ${-d} ahead of ${rival.name}. Keep it that way!` : `You and ${rival.name} are tied. Awkward.`;
+  }
+  // el: where the board goes; asks for a name first, once per browser
+  async function showScores(el) {
+    const me = player();
+    if (!me) {
+      el.innerHTML = '<form><label for="huntName">Who’s playing? Your name goes on the scoreboard.</label><input id="huntName" maxlength="20" autocomplete="off" required><button>Save</button></form>';
+      return;
+    }
+    // always sends the best score, so one that could not be sent earlier is made up for
+    const list = await fetchScores(best() ? { name: me, score: best() } : {});
+    if (!el.isConnected) return;
+    if (!list) { el.innerHTML = '<p>The scoreboard is out of reach right now. Your best score is saved here.</p>'; return; }
+    const at = list.findIndex(s => same(s.name, me)), rows = list.map((s, i) => ({ ...s, i })).filter(s => s.i < 5 || s.i === at);
+    el.innerHTML = `<ol class="board">${rows.map(s => `<li${s.i === at ? ' class="me"' : ''}>${s.i === 0 ? '👑' : s.i + 1 + '.'} <span>${escape(s.name)}</span> ${+s.score}</li>`).join('')}</ol>${list.length > 1 ? `<p>${escape(tease(list))}</p>` : ''}<button type="button" class="link" data-g="rename">Not ${escape(me)}?</button>`;
+  }
   function invite() {
     store(session, SEEN, '1'); document.getElementById('buddy')?.classList.remove('on');
     box.innerHTML = '<div class="top2"><h2>Quick job hunt?</h2></div>' + RULES + '<div class="acts"><button type="button" data-g="play">Play</button><button type="button" class="quiet" data-g="close">Not now</button></div>';
-    name(); box.classList.add('on');
+    box.classList.remove('done'); name(); box.classList.add('on');
+    const h = box.querySelector('h2');
+    fetchScores({}).then(l => { const t = l && tease(l); if (t && h.isConnected) { const p = document.createElement('p'); p.textContent = t; box.querySelector('.top2').after(p); } });
   }
   function play() {
     if (!box.contains(document.activeElement)) back = document.activeElement;
     box.innerHTML = '<div class="top2"><h2>Job Hunt</h2><button type="button" class="quiet x" data-g="close" aria-label="Close game">×</button></div>' + RULES + '<canvas tabindex="0" aria-label="Game. Press space or tap to fly."></canvas>';
-    name(); unseal(); box.classList.add('on');
+    box.classList.remove('done'); name(); unseal(); box.classList.add('on');
     const c = box.querySelector('canvas'), d = window.devicePixelRatio || 1; c.width = W * d; c.height = H * d;
     const ctx = c.getContext('2d'); ctx.scale(d, d);
     // waits for the first tap, so nobody loses a heart while looking for the button
@@ -93,8 +130,8 @@
     g.over = true; g.end = g.t; rounds++; g.record = g.score > best(); if (g.record) store(local, BEST, String(g.score));
     const v = VERDICTS.filter(x => g.score >= x[0]).pop()[1];
     const p = document.createElement('div'); p.setAttribute('role', 'status');
-    p.innerHTML = `<p><strong>${g.score} collected${g.record ? ', new record!' : ` · best ${best()}`}</strong><br>${rounds % 3 ? v : 'Deal: one more application, then another round?'}</p><div class="acts"><button type="button" data-g="play">Again</button><button type="button" class="quiet" data-g="close">Back to the real hunt</button></div>`;
-    box.append(p);
+    p.innerHTML = `<p><strong>${g.score} collected${g.record ? ', new record!' : ` · best ${best()}`}</strong><br>${rounds % 3 ? v : 'Deal: one more application, then another round?'}</p><div class="scores"></div><div class="acts"><button type="button" data-g="play">Again</button><button type="button" class="quiet" data-g="close">Back to the real hunt</button></div>`;
+    box.append(p); box.classList.add('done'); showScores(p.querySelector('.scores'));
   }
   // name plates: [font, text colour, background, corner radius, space left, space right]
   const LOOKS = {
@@ -158,7 +195,10 @@
     draw(); raf = requestAnimationFrame(frame);
   }
 
-  box.addEventListener('click', e => { const a = e.target.closest('[data-g]')?.dataset.g; if (a === 'play') play(); if (a === 'close') close(); });
+  box.addEventListener('click', e => { const a = e.target.closest('[data-g]')?.dataset.g; if (a === 'play') play(); if (a === 'close') close();
+    // a new name starts with the round just played, not with the other player's best
+    if (a === 'rename') { store(local, NAME, ''); store(local, BEST, String(g?.score || 0)); showScores(e.target.closest('.scores')); box.querySelector('#huntName').focus(); } });
+  box.addEventListener('submit', e => { e.preventDefault(); const n = box.querySelector('#huntName').value.replace(/\s+/g, ' ').trim().slice(0, 20).trim(); if (n) { store(local, NAME, n); showScores(e.target.closest('.scores')); } });
   box.addEventListener('pointerdown', e => { if (e.target.tagName === 'CANVAS') { e.preventDefault(); e.target.focus({ preventScroll: true }); flap(); } });
   box.addEventListener('keydown', e => {
     if (e.key === 'Escape') { close(); return; }
@@ -172,5 +212,5 @@
     if (store(session, SEEN)) { clearInterval(clock); return; }
     if (allowed() && ++seconds >= AFTER && !busy() && !box.classList.contains('on')) { clearInterval(clock); invite(); }
   }, 1000);
-  window.JobHunt = { employer: null, play: () => { if (allowed()) play(); }, isOpen: () => box.classList.contains('on'), close, state: () => g };
+  window.JobHunt = { employer: null, scores: null, play: () => { if (allowed()) play(); }, isOpen: () => box.classList.contains('on'), close, state: () => g };
 })();

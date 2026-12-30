@@ -40,6 +40,15 @@ function lock() {
 }
 
 if (window.Eggs) { Eggs.toast = toast; $('pEggs').checked = Eggs.enabled(); $('pEggs').onchange = () => Eggs.enable($('pEggs').checked); }
+// Scoreboard: resolves to the list, or null when it cannot be reached (the game then goes on without it).
+if (window.JobHunt) JobHunt.scores = async entry => {
+  let pass = ''; try { pass = localStorage.getItem(PASS) || ''; } catch {}
+  if (!pass || !window.TRACKER_CONFIG?.proxyUrl) return null;
+  try {
+    const r = await fetch(TRACKER_CONFIG.proxyUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Passcode': pass }, body: JSON.stringify({ action: 'scores', ...entry }) });
+    return r.ok ? (await r.json()).scores || null : null;
+  } catch { return null; }
+};
 // The mini game names the current employer: the newest job in the saved CV, if it is still running.
 if (window.JobHunt) JobHunt.employer = () => {
   const e = CV.parse(cvText('en') || cvText('de')).experience[0];

@@ -49,6 +49,8 @@ npx wrangler deploy                                                       # need
 npx wrangler kv key put --binding DEFAULTS --remote profile --path ~/defaults-profile.json
 ```
 
+The same storage keeps the mini game's scoreboard (`score:<name>`: name, best score, date). Remove a player with `npx wrangler kv key delete --binding DEFAULTS --remote "score:<name in lower case>"`.
+
 ## Credits
 
 - [pdf-lib](https://github.com/Hopding/pdf-lib) and [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) (MIT), in `vendor/`.
