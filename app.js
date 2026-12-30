@@ -98,20 +98,24 @@ function renderBoard() {
   renderStats();
   const all = Object.values(state.jobs).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   renderSetup();
-  $('board').innerHTML = STATUSES.map(([k, label]) => {
+  $('board').innerHTML = STATUSES.filter(([k]) => k !== 'closed').map(([k, label]) => {
     const list = all.filter(j => j.status === k);
     return `<section class="col${list.length || k === 'interested' ? '' : ' none'}" data-status="${k}" style="--c:var(--c-${k})"><div class="head"><b>${list.length}</b><span>${label}</span></div>${list.map(cardHtml).join('') || (k === 'interested' ? '' : '<div class="empty">Drag a card here</div>')}${k === 'interested' ? '<button class="add" data-add="1">+ Add a job</button>' : ''}</section>`;
   }).join('');
+  // closed applications sit below the board, folded; cards can still be dropped on it
+  const old = all.filter(j => j.status === 'closed');
+  $('archiveHead').innerHTML = `<span>Archive</span><em>${old.length ? `${old.length} closed` : 'Drag closed applications here'}</em>`;
+  $('archiveList').innerHTML = old.map(cardHtml).join('') || '<div class="empty">Nothing here yet.</div>';
 }
-$('board').addEventListener('click', e => {
+$('home').addEventListener('click', e => {
   const c = e.target.closest('.job'); if (c) return openJob(c.dataset.id);
   if (e.target.closest('[data-add]')) newJob();
 });
-$('board').addEventListener('dragstart', e => { const c = e.target.closest('.job'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
-$('board').addEventListener('dragover', e => { const c = e.target.closest('.col'); if (c) { e.preventDefault(); c.classList.add('over'); } });
-$('board').addEventListener('dragleave', e => { const c = e.target.closest('.col'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
-$('board').addEventListener('drop', e => {
-  const c = e.target.closest('.col'); if (!c) return; e.preventDefault();
+$('home').addEventListener('dragstart', e => { const c = e.target.closest('.job'); if (c) e.dataTransfer.setData('text/plain', c.dataset.id); });
+$('home').addEventListener('dragover', e => { const c = e.target.closest('.col'); if (c) { e.preventDefault(); c.classList.add('over'); } });
+$('home').addEventListener('dragleave', e => { const c = e.target.closest('.col'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
+$('home').addEventListener('drop', e => {
+  const c = e.target.closest('.col'); if (!c) return; e.preventDefault(); c.classList.remove('over');
   const j = state.jobs[e.dataTransfer.getData('text/plain')]; if (!j) return;
   setStatus(j, c.dataset.status); renderBoard();
 });
