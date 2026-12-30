@@ -849,7 +849,7 @@ function saveProfile() {
 for (const el of Object.keys(PF)) $(el).addEventListener('input', saveProfile);
 $('pSig').addEventListener('change', saveProfile);
 // Checks the passcode with the proxy. In a browser without any details yet, the starting details come back with it.
-const START_KEYS = [...Object.values(PF), 'photoData'];
+const START_KEYS = [...Object.values(PF), 'photoData', 'signatureData'];
 $('passForm').addEventListener('submit', async e => {
   e.preventDefault();
   const pass = $('pPass').value.trim(), btn = $('btnPass'), url = window.TRACKER_CONFIG?.proxyUrl;
@@ -867,7 +867,12 @@ $('passForm').addEventListener('submit', async e => {
     const start = body?.profile, mine = profile();
     if (start && START_KEYS.every(k => !String(mine[k] || '').trim())) {
       for (const k of START_KEYS) if (typeof start[k] === 'string') mine[k] = start[k];
+      mine.signature = !!mine.signatureData;
       state.profile = mine; lsWrite(); fillProfile(); toast('Passcode correct. Your details are filled in.');
+    } else if (start?.signatureData && !mine.signatureData && mine.name.trim() === start.name) {
+      // same person, set up before the signature was part of the starting details
+      state.profile = { ...mine, signatureData: start.signatureData, signature: true };
+      lsWrite(); fillProfile(); toast('Passcode correct. Your signature was added.');
     } else toast('Passcode correct. You’re ready to go.');
   } finally { busy(btn, false); }
 });

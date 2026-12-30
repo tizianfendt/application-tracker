@@ -45,7 +45,7 @@ After the right passcode, a browser without any details gets the ones you stored
 
 ```sh
 cd worker
-node make-defaults.mjs ~/Downloads/<backup>.json ~/defaults-profile.json   # from "Download backup"; leaves out applications and signature
+node make-defaults.mjs ~/Downloads/<backup>.json ~/defaults-profile.json   # from "Download backup"; leaves out applications
 npx wrangler deploy                                                       # needs the DEFAULTS storage from wrangler.toml (wrangler kv namespace create)
 npx wrangler kv key put --binding DEFAULTS --remote profile --path ~/defaults-profile.json
 ```
