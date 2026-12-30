@@ -192,6 +192,9 @@ header .acts{display:flex;gap:10px;align-items:center}
 @media(max-width:640px){#steps button{flex-direction:column;gap:4px;padding:8px 4px;border-radius:18px;font-size:13px;justify-content:center}}
 .stack{display:grid;gap:18px}
 #jd{min-height:240px;font-size:15px}
+#mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:20px;border-radius:999px;background:var(--soft)}
+#mode button{min-height:48px;background:transparent;color:var(--mute)}
+#mode button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 details.more{margin-top:18px;border-top:1.5px solid var(--line);padding-top:14px}
 details.more summary{cursor:pointer;font-weight:600;font-size:17px;min-height:44px;display:flex;align-items:center;justify-content:space-between;list-style:none}
 details.more summary::-webkit-details-marker{display:none}
@@ -215,11 +218,12 @@ details.more[open] summary::after{content:"−"}
   <aside id="score" aria-label="Application score"></aside>
   <div class="stack">
       <div class="card" data-step="1">
-        <h3>The job ad</h3>
-        <label for="fUrl">Link to the posting</label>
+        <div id="mode" role="group" aria-label="Kind of application"><button type="button" data-open="" aria-pressed="true">Job ad</button><button type="button" data-open="1" aria-pressed="false">No open job</button></div>
+        <label for="fUrl" id="urlLabel">Link to the posting</label>
         <input id="fUrl" type="url" placeholder="https://…" autocomplete="off">
-        <div class="row" style="margin-top:8px"><a id="openUrl" href="#" target="_blank" rel="noopener" hidden>Open posting <svg width="16" height="16"><use href="#i-arrow"/></svg></a></div>
-        <details class="more" id="jdBox" open><summary>Text of the ad</summary><label for="jd">Paste the full text of the ad</label><textarea id="jd" placeholder="Copy everything from the job page and paste it here."></textarea></details>
+        <div class="row" style="margin-top:8px"><a id="openUrl" href="#" target="_blank" rel="noopener" hidden>Open page <svg width="16" height="16"><use href="#i-arrow"/></svg></a></div>
+        <div data-mode="open" style="margin-top:14px" hidden><label for="fArea">Area you want to work in</label><input id="fArea" autocomplete="off" placeholder="e.g. Marketing, Events"></div>
+        <details class="more" id="jdBox" open><summary id="jdTitle">Text of the ad</summary><label for="jd" id="jdLabel">Paste the full text of the ad</label><textarea id="jd" placeholder="Copy everything from the job page and paste it here."></textarea></details>
         <div class="row">
           <button id="btnGo" class="pri big"><span class="ic"><svg width="22" height="22"><use href="#i-spark"/></svg></span>Read ad & write my letter</button>
         </div>
@@ -229,9 +233,9 @@ details.more[open] summary::after{content:"−"}
           <summary>Job details</summary>
           <div class="grid2" style="margin-top:10px">
             <div><label for="fCompany">Company</label><input id="fCompany" autocomplete="off"></div>
-            <div><label for="fRole">Role</label><input id="fRole" autocomplete="off"></div>
+            <div data-mode="ad"><label for="fRole">Role</label><input id="fRole" autocomplete="off"></div>
             <div><label for="fLocation">Location</label><input id="fLocation" autocomplete="off"></div>
-            <div><label for="fContact">Contact person</label><input id="fContact" autocomplete="off" placeholder="If the ad names one"></div>
+            <div><label for="fContact">Contact person</label><input id="fContact" autocomplete="off" placeholder="If you know one"></div>
             <div><label for="fDeadline">Deadline</label><input id="fDeadline" type="date"></div>
             <div><label for="fApplied">Applied on</label><input id="fApplied" type="date"></div>
           </div>
@@ -273,7 +277,7 @@ details.more[open] summary::after{content:"−"}
       </div>
       <div class="card" id="cvCard" data-step="3" hidden>
         <h3>Tailored CV</h3>
-        <p class="note" style="margin-top:-8px">Claude rewords and reorders your bullets to match the ad, only where your CV backs it up. Employers, titles, dates and education stay as they are. Uses the letter’s language.</p>
+        <p class="note" style="margin-top:-8px">Claude rewords and reorders your bullets to match the job, only where your CV backs it up. Employers, titles, dates and education stay as they are. Uses the letter’s language.</p>
         <div class="row">
           <button id="btnCv" class="blue">Tailor my CV</button>
           <button id="btnCvAll" class="line" hidden>Accept all</button>

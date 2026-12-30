@@ -78,7 +78,10 @@ export default {
     }
     const prompt = String(input?.prompt || "");
     if (!prompt || prompt.length > MAX_PROMPT_CHARS) return reply({ error: { code: "bad_request", message: "The request is empty or too long." } }, 400, headers);
-    const webSearch = input.webSearch === true;
+    const tools = [
+      ...(input.webSearch === true ? [{ type: "web_search_20260318", name: "web_search", max_uses: 5 }] : []),
+      ...(input.webFetch === true ? [{ type: "web_fetch_20260318", name: "web_fetch", max_uses: 6, max_content_tokens: 20000 }] : []),
+    ];
     const tier = MODEL[input.tier] ? input.tier : "default";
     const model = MODEL[tier];
 
@@ -90,7 +93,7 @@ export default {
       // Server-side refusal fallback exists for Opus, not for Haiku.
       ...(model.startsWith("claude-opus") ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
       output_config: { effort: EFFORT[tier] },
-      ...(webSearch ? { tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 5 }] } : {}),
+      ...(tools.length ? { tools } : {}),
     };
 
     try {
@@ -105,7 +108,7 @@ export default {
       if (response.stop_reason === "refusal")
         return reply({ error: { code: "refusal", message: "Claude declined this request." } }, 422, headers);
       if (response.stop_reason === "pause_turn")
-        return reply({ error: { code: "timeout", message: "The search took too long — try again or paste the ad text." } }, 504, headers);
+        return reply({ error: { code: "timeout", message: "The search took too long — try again or paste the text yourself." } }, 504, headers);
       const text = response.content.filter(b => b.type === "text").map(b => b.text).join("");
       return reply({ text, truncated: response.stop_reason === "max_tokens" }, 200, headers);
     } catch (error) {
