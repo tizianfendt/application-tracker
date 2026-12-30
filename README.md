@@ -39,6 +39,17 @@ Put the printed URL in `config.js` (`proxyUrl`) and push. Wrangler needs Node.js
 
 Change the passcode any time with `npx wrangler secret put PASSCODE`. Set a monthly spend limit in the Anthropic Console to cap costs.
 
+### Starting details for new users (optional)
+
+After the right passcode, a browser without any details gets the ones you stored in the worker. **Everyone with the passcode can see them**, so pick a long passcode. They are kept in Cloudflare KV, never in this public repo.
+
+```sh
+cd worker
+node make-defaults.mjs ~/Downloads/<backup>.json ~/defaults-profile.json   # from "Download backup"; leaves out applications and signature
+npx wrangler deploy                                                       # needs the DEFAULTS storage from wrangler.toml (wrangler kv namespace create)
+npx wrangler kv key put --binding DEFAULTS --remote profile --path ~/defaults-profile.json
+```
+
 ## Credits
 
 - [pdf-lib](https://github.com/Hopding/pdf-lib) and [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) (MIT), in `vendor/`.

@@ -1,6 +1,7 @@
 // Cloudflare Worker: forwards the tracker's Claude requests to the Anthropic API.
 // The API key lives here as a secret (ANTHROPIC_API_KEY), never in the page.
 // Callers need the shared passcode (PASSCODE secret); only ALLOWED_ORIGIN may call from a browser.
+// The starting details for new users (personal data) live in KV, never in the public repo.
 import Anthropic from "@anthropic-ai/sdk";
 
 // "quick" (reading a pasted ad) and "edit" (shortening a letter) run on Haiku to save cost;
@@ -45,6 +46,12 @@ export default {
 
     let input;
     try { input = await request.json(); } catch { return reply({ error: { code: "bad_request", message: "Invalid request." } }, 400, headers); }
+    // Checks the passcode (done above) and hands out the starting details, if the owner stored any.
+    if (input?.action === "start") {
+      let profile = null;
+      try { profile = (await env.DEFAULTS?.get("profile", "json")) ?? null; } catch (error) { console.error("defaults", error); }
+      return reply({ ok: true, profile }, 200, { ...headers, "Cache-Control": "no-store" });
+    }
     const prompt = String(input?.prompt || "");
     if (!prompt || prompt.length > MAX_PROMPT_CHARS) return reply({ error: { code: "bad_request", message: "The request is empty or too long." } }, 400, headers);
     const webSearch = input.webSearch === true;

@@ -50,6 +50,10 @@ label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px;font-weight:
 @media(max-width:520px){.grid2{grid-template-columns:minmax(0,1fr)}}
 [hidden]{display:none!important}
 #banner{background:var(--c-interview);color:var(--tile-ink);font-weight:500;padding:12px 24px;text-align:center}
+/* sits above the floating step bar */
+#toast{position:fixed;inset-inline:16px;bottom:max(104px,calc(env(safe-area-inset-bottom) + 104px));z-index:20;margin:auto;width:fit-content;max-width:min(460px,calc(100% - 32px));padding:14px 20px;border-radius:20px;background:var(--c-offer);color:var(--tile-ink);font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.28);opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .2s,transform .2s,visibility .2s}
+#toast.on{opacity:1;visibility:visible;transform:none}
+#toast.err{background:var(--c-interview)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -81,6 +85,7 @@ header .acts{display:flex;gap:10px;align-items:center}
   </div>
 </header>
 <div id="banner" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <nav id="upnext" hidden aria-label="Up next"></nav>
 
 <style>
@@ -364,6 +369,8 @@ details.more[open] summary::after{content:"−"}
 #profile .card h3{font-size:20px}
 .check{display:flex;gap:12px;align-items:center;margin:0;color:var(--ink);font-size:16px;font-weight:500;min-height:44px;cursor:pointer}
 .check input{width:24px;height:24px;accent-color:var(--ink)}
+.passrow{display:flex;gap:10px;max-width:480px}.passrow input{flex:1}
+.card.access button.pri{background:#111;color:#fff}
 #pPhotoImg{height:96px;border-radius:12px}
 #pSigImg{height:56px;background:#fff;border-radius:12px;padding:6px}
 .card.access{background:var(--c-preparing);color:var(--tile-ink)}
@@ -377,7 +384,7 @@ details.more[open] summary::after{content:"−"}
   <div class="stack">
     <div class="card access">
       <h3>Access to Claude</h3>
-      <div class="grid3"><div><label for="pPass">Passcode from the person who shared this tool</label><input id="pPass" type="password" autocomplete="off"></div></div>
+      <form id="passForm"><label for="pPass">Passcode from the person who shared this tool</label><div class="passrow"><input id="pPass" type="password" autocomplete="off"><button id="btnPass" class="pri">Enter</button></div></form>
     </div>
     <div class="card">
       <h3>About you</h3>

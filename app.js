@@ -27,6 +27,12 @@ function save() { clearTimeout(saveTimer); saveTimer = setTimeout(lsWrite, 300);
 addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); lsWrite(); } });
 function banner(msg) { const b = $('banner'); b.textContent = msg; b.hidden = !msg; }
 
+let toastTimer = null;
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), err ? 7000 : 4000);
+}
+
 function initStorage() {
   const s = lsRead(); state.jobs = s.jobs || {}; state.profile = s.profile || null; state.loaded = true;
 }
@@ -842,18 +848,40 @@ function saveProfile() {
 }
 for (const el of Object.keys(PF)) $(el).addEventListener('input', saveProfile);
 $('pSig').addEventListener('change', saveProfile);
-$('pPass').addEventListener('input', () => { try { localStorage.setItem(PASS, $('pPass').value.trim()); } catch {} });
+// Checks the passcode with the proxy. In a browser without any details yet, the starting details come back with it.
+const START_KEYS = [...Object.values(PF), 'photoData'];
+$('passForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const pass = $('pPass').value.trim(), btn = $('btnPass'), url = window.TRACKER_CONFIG?.proxyUrl;
+  if (!pass) { toast('Type your passcode first.', true); $('pPass').focus(); return; }
+  const keep = () => { try { localStorage.setItem(PASS, pass); return true; } catch { toast('This browser blocks saving, so the passcode cannot be kept.', true); return false; } };
+  busy(btn, true, 'Checking…');
+  try {
+    let r; try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Passcode': pass }, body: '{"action":"start"}' }); }
+    catch { if (keep()) toast('Saved, but it could not be checked. Are you online?', true); return; }
+    if (r.status === 401) { toast('Wrong passcode. Please try again.', true); $('pPass').select(); return; }
+    const body = await r.json().catch(() => null);
+    // a proxy without this feature answers "bad_request", but only after accepting the passcode
+    if (!r.ok && body?.error?.code !== 'bad_request') { toast(body?.error?.message || 'Could not check the passcode. Please try again.', true); return; }
+    if (!keep()) return;
+    const start = body?.profile, mine = profile();
+    if (start && START_KEYS.every(k => !String(mine[k] || '').trim())) {
+      for (const k of START_KEYS) if (typeof start[k] === 'string') mine[k] = start[k];
+      state.profile = mine; lsWrite(); fillProfile(); toast('Passcode correct. Your details are filled in.');
+    } else toast('Passcode correct. You’re ready to go.');
+  } finally { busy(btn, false); }
+});
 $('pSigFile').addEventListener('change', () => {
   const f = $('pSigFile').files[0]; $('pSigFile').value = '';
   if (!f) return;
-  if (f.type !== 'image/png' || f.size > 500000) { say('pState', 'Use a PNG image under 500 KB.', true); return; }
+  if (f.type !== 'image/png' || f.size > 500000) { toast('Use a PNG image under 500 KB.', true); return; }
   const r = new FileReader();
-  r.onload = () => { state.profile = { ...profile(), signatureData: r.result, signature: true }; $('pSig').checked = true; save(); showSig(); $('pState').textContent = 'Signature saved.'; };
+  r.onload = () => { state.profile = { ...profile(), signatureData: r.result, signature: true }; $('pSig').checked = true; save(); showSig(); toast('Signature saved.'); };
   r.readAsDataURL(f);
 });
 $('btnSigRemove').onclick = () => { state.profile = { ...profile(), signatureData: '', signature: false }; $('pSig').checked = false; save(); showSig(); };
 function showPhoto() { const d = profile().photoData; $('pPhotoImg').hidden = $('btnPhotoRemove').hidden = !d; if (d) $('pPhotoImg').src = d; else $('pPhotoImg').removeAttribute('src'); }
-for (const [input, status] of [['pPhotoFile', 'pState'], ['cvPhotoFile', 'cvState']]) $(input).addEventListener('change', async () => {
+for (const input of ['pPhotoFile', 'cvPhotoFile']) $(input).addEventListener('change', async () => {
   const f = $(input).files[0]; $(input).value = ''; if (!f) return;
   const url = URL.createObjectURL(f);
   try {
@@ -863,8 +891,8 @@ for (const [input, status] of [['pPhotoFile', 'pState'], ['cvPhotoFile', 'cvStat
     const k = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     g.imageSmoothingQuality = 'high'; g.drawImage(img, (c.width - img.naturalWidth * k) / 2, 0, img.naturalWidth * k, img.naturalHeight * k);
-    state.profile = { ...profile(), photoData: c.toDataURL('image/jpeg', .88) }; save(); showPhoto(); drawCv(); $(status).textContent = 'Photo saved.';
-  } catch { say(status, 'Could not read that image — use a JPG or PNG.', true); }
+    state.profile = { ...profile(), photoData: c.toDataURL('image/jpeg', .88) }; save(); showPhoto(); drawCv(); toast('Photo saved.');
+  } catch { toast('Could not read that image — use a JPG or PNG.', true); }
   URL.revokeObjectURL(url);
 });
 $('btnPhotoRemove').onclick = () => { state.profile = { ...profile(), photoData: '' }; save(); showPhoto(); };
@@ -886,8 +914,8 @@ $('fRestore').addEventListener('change', async () => {
     if (d?.app !== 'application-tracker' || typeof d.jobs !== 'object') throw 0;
     const jobs = {}; for (const [id, j] of Object.entries(d.jobs || {})) if (j && j.kind === 'job') jobs[id] = { ...j, id };
     state.jobs = jobs; state.profile = d.profile && typeof d.profile === 'object' ? d.profile : null;
-    lsWrite(); fillProfile(); $('pState').textContent = `Restored ${Object.keys(jobs).length} applications.`;
-  } catch { say('pState', 'That file is not a backup from this tool.', true); }
+    lsWrite(); fillProfile(); toast(`Restored ${Object.keys(jobs).length} applications.`);
+  } catch { toast('That file is not a backup from this tool.', true); }
 });
 
 // ---------- export rows ----------

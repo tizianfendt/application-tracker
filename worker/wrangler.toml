@@ -7,6 +7,11 @@ compatibility_flags = ["nodejs_compat"]
 # The only site allowed to call this proxy from a browser.
 ALLOWED_ORIGIN = "https://tizianfendt.github.io"
 
+# Starting details for new users, key "profile" (see README).
+[[kv_namespaces]]
+binding = "DEFAULTS"
+id = "76b7ee37b6904389aa1c012f6af60d76"
+
 # Secrets (set with `npx wrangler secret put NAME`, never written here):
 #   ANTHROPIC_API_KEY  your Anthropic API key
 #   PASSCODE           the passcode you give to people who may use the tool
